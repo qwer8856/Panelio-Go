@@ -27,8 +27,9 @@ const cloudAddCard = workspaceButton('','',()=>storagePicker.showModal(),'cloud-
 cloudAddCard.append(icon('plus'),element('strong','','添加云盘'),element('span','','选择存储类型，接入新的连接'));
 cloudAccounts.append(driveAccountCard,localAccount,sharedAccounts,cloudAddCard);
 const serviceSection=element('section','cloud-service-section'),serviceHeading=element('div','cloud-service-heading');
-serviceHeading.append(element('h2','','传输服务'),element('span','muted','下载与上传工具'));
-serviceSection.append(serviceHeading,byId('access-qb-status').closest('article'));
+serviceHeading.append(element('h2','','传输服务'),element('span','muted','MP 整理目录 → 内置上传服务 → 云盘'));
+const legacyQB=byId('access-qb-status').closest('article');legacyQB.hidden=true;
+serviceSection.append(serviceHeading,legacyQB);
 cloudSection.append(cloudAccounts,serviceSection);
 byId('google_drive-account-info').append(spacesResult);
 driveAccountCard.querySelector('.cloud-account-actions').insertBefore(spaceButton,driveAccountCard.querySelector('.cloud-browse'));

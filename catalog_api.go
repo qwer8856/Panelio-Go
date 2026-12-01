@@ -37,6 +37,7 @@ func (api *mediaAPI) registerCatalogRoutes(mux *http.ServeMux) {
 	}{
 		{"GET /api/v1/admin/libraries", api.listLibraries}, {"POST /api/v1/admin/libraries", api.createLibrary},
 		{"PATCH /api/v1/admin/libraries/{id}", api.configureLibrary},
+		{"POST /api/v1/admin/libraries/{id}/scan", api.scanLibraries}, {"POST /api/v1/admin/libraries/scan", api.scanLibraries},
 		{"POST /api/v1/admin/sources", api.createSource}, {"PATCH /api/v1/admin/sources/{id}", api.configureSource},
 		{"GET /api/v1/admin/catalog/items", api.catalogItems},
 		{"GET /api/v1/admin/catalog/folders", api.catalogFolders},
@@ -105,12 +106,16 @@ func (api *mediaAPI) listLibraries(w http.ResponseWriter, r *http.Request, user 
 	if catalogError(w, err) {
 		return
 	}
-	writeJSON(w, 200, map[string]any{"libraries": items, "sources": sourceItems, "tmdb_configured": api.tmdbSnapshot() != nil && api.tmdbSnapshot().token != "", "metadata_providers": api.metadataProviderStatus(), "scrape_providers": config.Providers, "scrape_concurrency": config.Concurrency, "strm_configured": api.publicAddress(r.Context()) != "", "strm_database_ready": len(api.integrationSnapshot().transferKey) == 32})
+	writeJSON(w, 200, map[string]any{"libraries": items, "sources": sourceItems, "google_drive_configured": api.integrationSnapshot().drive.enabled(), "tmdb_configured": api.tmdbSnapshot() != nil && api.tmdbSnapshot().token != "", "metadata_providers": api.metadataProviderStatus(), "scrape_providers": config.Providers, "scrape_concurrency": config.Concurrency, "strm_configured": api.publicAddress(r.Context()) != "", "strm_database_ready": len(api.integrationSnapshot().transferKey) == 32})
 }
 func (api *mediaAPI) createLibrary(w http.ResponseWriter, r *http.Request, user mediaUser) {
 	var input struct {
 		Name      string `json:"name"`
 		MediaType string `json:"media_type"`
+		Source    *struct {
+			Kind string `json:"kind"`
+			Root string `json:"root_path"`
+		} `json:"source"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
@@ -118,6 +123,34 @@ func (api *mediaAPI) createLibrary(w http.ResponseWriter, r *http.Request, user 
 	if !validLabel(input.Name) || !validMediaType(input.MediaType) {
 		writeError(w, 400, "invalid_library")
 		return
+	}
+	if input.Source != nil {
+		s := input.Source
+		if s.Kind == "local" {
+			if !validSourcePath(s.Root) {
+				writeError(w, 400, "invalid_source")
+				return
+			}
+			root, err := api.root.OpenRoot(s.Root)
+			if err != nil {
+				writeError(w, 400, "source_directory_unavailable")
+				return
+			}
+			root.Close()
+		} else if s.Kind == "google_drive" {
+			if len(s.Root) > 200 || s.Root != "" && !googleFileIDPattern.MatchString(s.Root) {
+				writeError(w, 400, "invalid_source")
+				return
+			}
+			d := api.integrationSnapshot().drive
+			if d == nil || !d.enabled() {
+				writeError(w, 409, "google_drive_not_configured")
+				return
+			}
+		} else {
+			writeError(w, 400, "invalid_source")
+			return
+		}
 	}
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
@@ -128,6 +161,9 @@ func (api *mediaAPI) createLibrary(w http.ResponseWriter, r *http.Request, user 
 	defer tx.Rollback(ctx)
 	var id int64
 	err = tx.QueryRow(ctx, `INSERT INTO panelio_media.libraries(server_id,library_key,name,media_type) VALUES($1,$2,$3,$4) RETURNING id`, api.serverID, randomID(), input.Name, input.MediaType).Scan(&id)
+	if err == nil && input.Source != nil {
+		_, err = tx.Exec(ctx, `INSERT INTO panelio_media.sources(server_id,library_id,source_key,name,kind,root_path) VALUES($1,$2,$3,$4,$5,$6)`, api.serverID, id, randomID(), input.Name+"目录", input.Source.Kind, input.Source.Root)
+	}
 	if err == nil {
 		err = catalogAudit(ctx, tx, api.serverID, user.ID, id, "library_created")
 	}

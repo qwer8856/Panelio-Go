@@ -486,6 +486,32 @@ body[data-page=access] #summary .summary-value { font-size:25px; }
 .drive-browser-footer .muted { font-size:10px; }
 .drive-browser-footer .button { font-size:11px; min-height:30px; }
 .cloud-file-dialog { width:min(560px,calc(100% - 32px)); }
+.upload-settings-dialog,.library-folder-dialog { width:min(640px,calc(100% - 28px)); }
+.upload-settings-dialog .dialog-body { max-height:65dvh; overflow:auto; }
+.upload-flow { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:13px 15px; border:1px solid #e0e7ff; border-radius:11px; background:#f5f3ff; font-size:12px; color:#4f46e5; }
+.upload-flow span { color:#a5b4fc; }
+.upload-settings-hint { font-size:11px; line-height:1.8; margin:14px 0; }
+.config-grid .upload-auto { flex-direction:row; gap:10px; align-items:center; padding:12px; border:1px solid var(--border); border-radius:10px; }
+.upload-auto input { width:16px; min-height:16px; flex:0 0 16px; }
+.upload-service-card #upload-service-logo>img { width:40px; height:40px; }
+.upload-service-card .cloud-account-actions { flex-wrap:wrap; }
+.upload-service-card .cloud-account-actions .button { white-space:nowrap; }
+.library-scan-actions { margin-top:10px; gap:7px; flex-wrap:wrap; }
+.library-all-scan { margin-top:18px; padding-top:14px; border-top:1px solid var(--workspace-line); flex-direction:column; align-items:stretch; gap:8px; }
+.library-all-scan .button { font-size:11px; }
+.source-picker-trigger { justify-self:start; }
+.source-selected-path { font-size:11px; line-height:1.7; color:#2563eb; overflow-wrap:anywhere; }
+.source-drive-select { display:grid; gap:8px; font-size:12px; color:#64748b; }
+.source-drive-select select { width:100%; min-width:0; }
+.source-picker-path { display:flex; flex-wrap:wrap; gap:7px; margin:16px 0 10px; }
+.source-picker-path .button { font-size:11px; }
+.source-picker-list { min-height:130px; max-height:36dvh; overflow:auto; padding:4px 0; margin-bottom:12px; }
+.source-folder-option { display:flex; align-items:center; width:100%; gap:10px; text-align:left; border:1px solid var(--workspace-line); padding:12px; margin-bottom:8px; border-radius:10px; background:#fff; font-size:12px; color:#475569; }
+.source-folder-option:hover { border-color:#bfdbfe; background:#f8fbff; }
+.source-folder-option svg { width:20px; height:20px; color:#eab308; flex-shrink:0; }
+.source-folder-option>span { min-width:0; overflow-wrap:anywhere; }
+.source-folder-arrow { margin-left:auto; font-size:18px; color:#94a3b8; }
+.library-folder-dialog .dialog-body { overflow:auto; max-height:70dvh; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
 @media(min-width:701px) and (max-width:1450px) {
  .cloud-account-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }

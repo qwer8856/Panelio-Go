@@ -65,7 +65,10 @@ var strmGenerationSchema string
 //go:embed classification_v15.sql
 var classificationSchema string
 
-const mediaSchemaVersion = 15
+//go:embed organized_v16.sql
+var organizedSchema string
+
+const mediaSchemaVersion = 16
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -184,6 +187,13 @@ func run(ctx context.Context, args []string) error {
 		defer api.qbRoot.Close()
 	}
 	api.installIntegrationConfig(api.integrations)
+	if organizedPath := os.Getenv("PANELIO_MEDIA_ORGANIZED_ROOT"); organizedPath != "" {
+		api.organizedRoot, err = os.OpenRoot(organizedPath)
+		if err != nil {
+			return errors.New("could not open MoviePilot organized directory")
+		}
+		defer api.organizedRoot.Close()
+	}
 	if err = api.refreshIntegrationConfig(ctx); err != nil {
 		return err
 	}
@@ -281,7 +291,7 @@ func migrate(ctx context.Context, db *pgxpool.Pool, serverID int64) error {
 	if version < 0 || version > mediaSchemaVersion {
 		return errors.New("unsupported media schema version")
 	}
-	steps := []string{schema, auditSchema, operationsSchema, catalogSchema, integrationsSchema, webhookAuditSchema, storageAccessSchema, configurationSchema, workflowsSchema, workspaceSchema, embySchema, embyWorkflowSchema, metadataProvidersSchema, strmGenerationSchema, classificationSchema}
+	steps := []string{schema, auditSchema, operationsSchema, catalogSchema, integrationsSchema, webhookAuditSchema, storageAccessSchema, configurationSchema, workflowsSchema, workspaceSchema, embySchema, embyWorkflowSchema, metadataProvidersSchema, strmGenerationSchema, classificationSchema, organizedSchema}
 	for version < mediaSchemaVersion {
 		if _, err := tx.Exec(ctx, steps[version]); err != nil {
 			return fmt.Errorf("could not apply media migration %d: %w", version+1, err)

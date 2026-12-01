@@ -35,9 +35,9 @@ const pages = {
     media: ['媒体管理', '浏览已入库的媒体文件，按名称快速查找'],
     scraping: ['刮削任务', '管理扫描、多来源刮削、重试和人工纠正'],
     strm: ['STRM 管理', '生成播放入口文件，管理专用播放授权与到期时间'],
-    access: ['云盘管理', '管理本地磁盘、Google Drive 与 qBittorrent 连接'],
+    access: ['云盘管理', '管理云盘、本地存储与 MP 整理文件上传'],
     drive: ['浏览文件', '浏览 Google Drive 中的文件夹与文件'],
-    storage: ['存储任务', '管理 Google Drive 下载与 qB 完成上传'],
+    storage: ['存储任务', '管理云盘下载与 MP 整理文件上传队列'],
     integrations: ['集成配置', '查看 Google Drive、Telegram Bot 与 qBittorrent 连接状态'],
     users: ['用户管理', '查看用户状态、到期时间、在线会话和最近流量'],
     nodes: ['节点与播放设置', '统一管理内置节点、手动反代入口以及播放线路'],
@@ -275,6 +275,7 @@ function setPage() {
         offsets.events = 0;
     }
     if (page === 'tasks' && /^\d+$/.test(route.get('task') || '')) selectedTaskId = Number(route.get('task'));
+    if(page==='storage') {byId('storage-kind').value=['organized_upload','drive_download','qb_upload'].includes(route.get('kind'))?route.get('kind'):'';storageOffset=0;}
     prepareWorkspacePage(previousPage,route);
     if(page==='drive')prepareDriveBrowser(route);
     taskFailureHistory = page === 'tasks' && route.get('status') === 'failed';
@@ -389,7 +390,8 @@ async function loadPage() {
             modulePageURL(surface) ? request(modulePageURL(surface),options) : Promise.resolve(null),
             surface==='nodes'?request('/api/v1/admin/entries',options):Promise.resolve(null),
             page==='settings'&&surface!=='settings'?request('/api/v1/admin/settings/system',options):Promise.resolve(null),
-            page==='media'&&catalogFolder.source?request('/api/v1/admin/catalog/folders?'+new URLSearchParams({source_id:catalogFolder.source,directory:catalogFolder.directory}),options):Promise.resolve(null)
+            page==='media'&&catalogFolder.source?request('/api/v1/admin/catalog/folders?'+new URLSearchParams({source_id:catalogFolder.source,directory:catalogFolder.directory}),options):Promise.resolve(null),
+            ['access','storage'].includes(page)?request('/api/v1/admin/storage/upload',options):Promise.resolve(null)
         ]);
         if (version !== loadingVersion) return;
         let selectedRuns = null;
@@ -409,6 +411,7 @@ async function loadPage() {
         summary = dashboardData.counters;
         if(page!=='settings'&&!(['telegram','control'].includes(page)&&(moduleDirty||moduleBusy)))renderSummary();
         if (results[2]) catalogData = results[2];
+        if(results[11])renderUploadService(results[11]);
         if (page === 'media') { catalogFolderData=results[10];media = results[1].items; renderCatalogMedia(results[3]); }
         if (page === 'scraping') renderCatalogJobs(results[1],results[3]);
         if (page === 'strm') renderSTRM(results[1],results[3]);

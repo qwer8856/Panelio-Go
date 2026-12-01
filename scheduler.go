@@ -98,11 +98,9 @@ func (api *mediaAPI) runBackgroundServices(ctx context.Context) {
 		func(ctx context.Context) {
 			api.repeatBackground(ctx, time.Second, "catalog execution", api.runOneCatalogJob)
 		},
+		api.runStoragePool,
 		func(ctx context.Context) {
-			api.repeatBackground(ctx, time.Second, "storage execution", api.runOneStorageJob)
-		},
-		func(ctx context.Context) {
-			api.repeatBackground(ctx, time.Second, "storage execution", api.runOneStorageJob)
+			api.repeatBackground(ctx, 30*time.Second, "organized uploads", api.pollOrganized)
 		},
 		func(ctx context.Context) {
 			api.repeatBackground(ctx, time.Second, "telegram notifications", api.runOneTelegramOutbox)

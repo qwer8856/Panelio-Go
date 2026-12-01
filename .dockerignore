@@ -17,6 +17,7 @@
 !metadata_v13.sql
 !strm_v14.sql
 !classification_v15.sql
+!organized_v16.sql
 !web/
 !web/**
 !web/assets/

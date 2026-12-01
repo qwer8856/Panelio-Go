@@ -26,6 +26,8 @@ type storageJobView struct {
 	Created      time.Time  `json:"created_at"`
 	Finished     *time.Time `json:"finished_at"`
 	Available    time.Time  `json:"available_at"`
+	SourcePath   string     `json:"source_relative_path"`
+	TargetPath   string     `json:"target_relative_path"`
 }
 
 func validTransferPath(value string) bool {
@@ -63,6 +65,8 @@ func (api *mediaAPI) registerIntegrationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/admin/storage/jobs", api.protect(true, api.createStorageJob))
 	mux.HandleFunc("POST /api/v1/admin/storage/jobs/{id}/control", api.protect(true, api.controlStorageJob))
 	api.registerStorageAccessRoutes(mux)
+	mux.HandleFunc("GET /api/v1/admin/storage/upload", api.protect(true, api.organizedStatus))
+	mux.HandleFunc("POST /api/v1/admin/storage/upload/scan", api.protect(true, api.scanOrganizedAPI))
 }
 func (api *mediaAPI) checkIntegrations(w http.ResponseWriter, r *http.Request, user mediaUser) {
 	runtime := api.integrationSnapshot()
@@ -212,6 +216,11 @@ func (api *mediaAPI) storageSummary(w http.ResponseWriter, r *http.Request, user
 		writeError(w, 503, "database_unavailable")
 		return
 	}
+	upload, _, err := api.organizedConfig(ctx)
+	if catalogError(w, err) {
+		return
+	}
+	summary["upload_concurrency"] = upload.Concurrency
 	writeJSON(w, 200, summary)
 }
 func (api *mediaAPI) listDriveFiles(w http.ResponseWriter, r *http.Request, user mediaUser) {
@@ -347,7 +356,7 @@ func (api *mediaAPI) listStorageJobs(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 	kind, status := r.URL.Query().Get("kind"), r.URL.Query().Get("status")
-	if kind != "" && kind != "drive_download" && kind != "qb_upload" {
+	if kind != "" && kind != "drive_download" && kind != "qb_upload" && kind != "organized_upload" {
 		writeError(w, 400, "invalid_storage_filter")
 		return
 	}
@@ -357,7 +366,7 @@ func (api *mediaAPI) listStorageJobs(w http.ResponseWriter, r *http.Request, use
 	}
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
-	rows, err := api.db.Query(ctx, `SELECT id,kind,file_name,size_bytes,offset_bytes,status,attempts,result_code,result_file_id,created_at,finished_at,available_at
+	rows, err := api.db.Query(ctx, `SELECT id,kind,file_name,size_bytes,offset_bytes,status,attempts,result_code,result_file_id,created_at,finished_at,available_at,source_relative_path,target_relative_path
 		FROM panelio_media.storage_jobs WHERE server_id=$1 AND ($2='' OR kind=$2) AND ($3='' OR status=$3)
 		ORDER BY id DESC LIMIT $4 OFFSET $5`, api.serverID, kind, status, limit, offset)
 	if err != nil {
@@ -368,7 +377,7 @@ func (api *mediaAPI) listStorageJobs(w http.ResponseWriter, r *http.Request, use
 	jobs := make([]storageJobView, 0)
 	for rows.Next() {
 		var job storageJobView
-		if err = rows.Scan(&job.ID, &job.Kind, &job.FileName, &job.Size, &job.Offset, &job.Status, &job.Attempts, &job.ResultCode, &job.ResultFileID, &job.Created, &job.Finished, &job.Available); err != nil {
+		if err = rows.Scan(&job.ID, &job.Kind, &job.FileName, &job.Size, &job.Offset, &job.Status, &job.Attempts, &job.ResultCode, &job.ResultFileID, &job.Created, &job.Finished, &job.Available, &job.SourcePath, &job.TargetPath); err != nil {
 			writeError(w, 500, "storage_job_read_failed")
 			return
 		}
@@ -430,19 +439,30 @@ func (api *mediaAPI) controlStorageJob(w http.ResponseWriter, r *http.Request, u
 				newModifiedNS = driveModifiedNS(remote)
 				newSize, newMD5, newName = remote.Size, remote.MD5, remote.Name
 				resetSnapshot = newSize != size || !strings.EqualFold(newMD5, oldMD5) || sourceModifiedNS != 0 && newModifiedNS != sourceModifiedNS
-			case "qb_upload":
-				if runtime.qbRoot == nil {
+			case "qb_upload", "organized_upload":
+				sourceRoot := runtime.qbRoot
+				if kind == "organized_upload" {
+					sourceRoot = api.organizedRoot
+				}
+				if sourceRoot == nil {
 					writeError(w, 409, "qbittorrent_not_configured")
 					return
 				}
-				info, statErr := runtime.qbRoot.Stat(sourcePath)
+				info, statErr := sourceRoot.Stat(sourcePath)
 				if statErr != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 1<<50 {
 					writeError(w, 409, "qb_source_unavailable")
 					return
 				}
 				newSize, newModifiedNS, newName = info.Size(), info.ModTime().UnixNano(), path.Base(sourcePath)
+				if kind == "organized_upload" && (newSize != size || newModifiedNS != sourceModifiedNS) {
+					writeError(w, 409, "organized_source_changed")
+					return
+				}
 				// Size and modification time alone cannot prove the source contents are unchanged.
 				resetSnapshot, newMD5 = true, ""
+				if kind == "organized_upload" {
+					resetSnapshot, newMD5 = false, oldMD5
+				}
 			default:
 				writeError(w, 409, "storage_job_state_conflict")
 				return

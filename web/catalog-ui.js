@@ -41,10 +41,15 @@ function renderCatalogMedia(counters) {
     const focus = catalogFocus();const select = byId('media-library');const previous = select.value;
     const options = [['','全部媒体库'],...catalogData.libraries.map(item => [String(item.id),item.name])];
     if (select.dataset.options !== JSON.stringify(options)) { select.replaceChildren(...options.map(([value,title]) => new Option(title,value)));select.value = options.some(([value]) => value === previous) ? previous : '';select.dataset.options = JSON.stringify(options); }
-    byId('library-list').replaceChildren(...catalogData.libraries.map(library => {
+    byId('library-list').replaceChildren(...catalogData.libraries.filter(library=>!byId('media-library').value||String(library.id)===byId('media-library').value).map(library => {
         const card = element('article','catalog-library');const heading = element('div','catalog-row-heading');
         heading.append(element('h3','',library.name),element('span','badge ' + (library.enabled ? 'success' : ''),library.enabled ? '启用' : '停用'));
         card.append(heading,element('p','muted',({mixed:'混合媒体',movie:'电影',tv:'剧集'})[library.media_type] + ' · ' + library.item_count + ' 个关联文件'),catalogButton('编辑媒体库','library-' + library.id,() => openLibraryForm(library)));
+        const scanActions=element('div','inline-actions library-scan-actions');
+        for(const kind of ['scan_full','scan_incremental']){const button=catalogButton(kind==='scan_full'?'扫描此媒体库':'增量扫库',kind+'-library-'+library.id,()=>scanMediaLibraries(library.id,kind));button.disabled=!library.enabled;scanActions.append(button);}
+        const generate=catalogButton('生成 STRM','library-strm-'+library.id,()=>openLibrarySTRM(library.id));generate.disabled=!library.enabled||!library.item_count||!catalogData.strm_configured||!catalogData.strm_database_ready;scanActions.append(generate);
+        const scrape=catalogButton('刮削媒体库','library-scrape-'+library.id,()=>openLibraryScrape(library.id));scrape.disabled=!library.enabled||!library.item_count;scanActions.append(scrape);
+        scanActions.append(catalogButton('添加来源','add-source-'+library.id,()=>openSourceForm(null,library.id)));card.append(scanActions,element('p','muted','Emby 客户端通过面板节点线路访问此媒体库。'));
         const sources = catalogData.sources.filter(item => item.library_id === library.id);
         for (const source of sources) {
             const row = element('div','catalog-source');row.append(element('strong','',source.name),element('p','muted',(source.kind==='google_drive'?'Google Drive · ':'本地磁盘 · ')+source.root_path + ' · ' + (source.enabled ? '启用' : '停用')),element('p','muted','最近扫描：' + dateText(source.last_scan_at)));
@@ -135,13 +140,25 @@ const catalogJSON = (method,body) => ({method,headers:{'Content-Type':'applicati
 function openLibraryForm(item) {
     const fields = [{key:'name',label:'媒体库名称',value:item?.name || ''}];
     fields.push(item ? {key:'enabled',label:'启用媒体库',type:'checkbox',value:item.enabled} : {key:'media_type',label:'媒体类型',options:[['mixed','混合媒体'],['movie','电影'],['tv','剧集']]});
-    openCatalogForm(item ? '编辑媒体库' : '新建媒体库',fields,data => request('/api/v1/admin/libraries' + (item ? '/' + item.id : ''),catalogJSON(item ? 'PATCH' : 'POST',{name:data.get('name'),...(item ? {enabled:data.has('enabled'),revision:item.revision} : {media_type:data.get('media_type')})})));
+    if(!item)fields.push({key:'kind',label:'存储来源',options:[['local','本地目录'],['google_drive','Google Drive 文件夹']]},{key:'root_path',label:'目录路径 / 云盘文件夹 ID',value:'.',required:false,maxLength:2048});
+    openCatalogForm(item ? '编辑媒体库' : '新建媒体库',fields,data => request('/api/v1/admin/libraries' + (item ? '/' + item.id : ''),catalogJSON(item ? 'PATCH' : 'POST',{name:data.get('name'),...(item ? {enabled:data.has('enabled'),revision:item.revision} : {media_type:data.get('media_type'),source:{kind:data.get('kind'),root_path:data.get('root_path')}})})), '启用的媒体库会显示在 Emby 客户端中。创建后可单库扫描，或一次扫描所有媒体库。');
+    if(!item){const kind=byId('catalog-fields').querySelector('[name=kind]'),root=byId('catalog-fields').querySelector('[name=root_path]');kind.addEventListener('change',()=>{root.value=kind.value==='local'?'.':'';root.placeholder=kind.value==='local'?'媒体根目录内的相对路径':'留空使用 Google Drive 默认文件夹';});}
+    if(!item)attachLibrarySourcePicker(true);
 }
-function openSourceForm(item) {
+function openSourceForm(item,libraryID) {
     const fields = [{key:'name',label:'来源名称',value:item?.name || ''}];
     if (item) fields.push({key:'enabled',label:'启用来源',type:'checkbox',value:item.enabled});else fields.push({key:'library_id',label:'所属媒体库',options:libraryOptions()},{key:'kind',label:'存储来源',options:[['local','本地目录'],['google_drive','Google Drive 文件夹']]},{key:'root_path',label:'目录路径 / Drive 文件夹 ID',value:'.',maxLength:2048,required:false});
     openCatalogForm(item ? '编辑来源' : '添加媒体来源',fields,data => request('/api/v1/admin/sources' + (item ? '/' + item.id : ''),catalogJSON(item ? 'PATCH' : 'POST',{name:data.get('name'),...(item ? {enabled:data.has('enabled'),revision:item.revision} : {library_id:Number(data.get('library_id')),kind:data.get('kind'),root_path:data.get('root_path')})})),item ? '更换来源类型请添加新来源，确认扫描完成后停用旧来源。' : '本地目录填挂载根目录内的相对路径；Google Drive 留空使用已配置的默认文件夹，或填写文件夹 ID。文件夹扫描递归到子目录，最多 10000 个媒体文件。');
     if(!item){const kind=byId('catalog-fields').querySelector('[name=kind]'),root=byId('catalog-fields').querySelector('[name=root_path]');const update=()=>{if(kind.value==='google_drive'){root.value='';root.placeholder='留空使用 Google Drive 默认文件夹，或填文件夹 ID';root.closest('label').firstChild.textContent='Drive 文件夹 ID';}else{root.value='.';root.placeholder='例如 .、Movies 或 TV';root.closest('label').firstChild.textContent='媒体根目录内的相对路径';}};kind.addEventListener('change',update);update();}
+    if(!item&&libraryID)byId('catalog-fields').querySelector('[name=library_id]').value=String(libraryID);
+    if(!item)attachLibrarySourcePicker(true);
+}
+
+async function scanMediaLibraries(libraryID,kind='scan_full'){
+    if(catalogBusy)return;catalogBusy=true;const identity=currentUser;
+    try{const result=await request('/api/v1/admin/libraries/'+(libraryID?libraryID+'/':'')+'scan',catalogJSON('POST',{kind}));if(currentUser!==identity)return;await loadPage();notify('已加入 '+result.queued+' 个来源扫描任务'+(result.already_active?'，'+result.already_active+' 个来源已有扫描任务':'')+(result.sources===0?'。请先添加启用的来源目录。':''));}
+    catch(error){if(currentUser===identity)notify(error.message);}
+    finally{catalogBusy=false;}
 }
 function openMatchForm(item) {
     openCatalogForm('指定 TMDB 匹配',[{key:'tmdb_id',label:'TMDB 作品 ID',type:'number',min:1,value:item.tmdb_id || ''},{key:'media_type',label:'类型',options:[['movie','电影'],['tv','剧集']],value:item.media_type || 'movie'},{key:'season',label:'季（特别篇为 0）',type:'number',min:0,max:999,required:false,value:item.season ?? ''},{key:'episode',label:'集',type:'number',min:1,max:9999,required:false,value:item.episode ?? ''}],data => {
@@ -177,7 +194,8 @@ function closeCatalogDialog() { if (!catalogBusy) { catalogDialogVersion++;catal
 for (const id of ['catalog-dialog-close','catalog-dialog-cancel']) byId(id).addEventListener('click',closeCatalogDialog);
 byId('catalog-dialog').addEventListener('cancel',event => { if (catalogBusy) event.preventDefault();else catalogDialogVersion++; });
 byId('library-add').addEventListener('click',() => openLibraryForm());byId('source-add').addEventListener('click',() => openSourceForm());
-byId('scrape-add').addEventListener('click',()=>{openCatalogForm('新建刮削任务',[{key:'library_id',label:'媒体库',options:libraryOptions()},{key:'concurrency',label:'刮削并发数（1–20）',type:'number',min:1,max:20,value:catalogData.scrape_concurrency||1}],data=>request('/api/v1/admin/catalog/jobs',catalogJSON('POST',{kind:'scrape',library_id:Number(data.get('library_id')),providers:data.getAll('providers'),concurrency:Number(data.get('concurrency'))})),'选择一个或多个来源，多源按列表顺序回退。匹配结果存入 PostgreSQL。');byId('catalog-fields').append(metadataProviderChoices(catalogData.scrape_providers||['tmdb']));});
+function openLibraryScrape(libraryID){openCatalogForm('新建刮削任务',[{key:'library_id',label:'媒体库',options:libraryOptions()},{key:'concurrency',label:'刮削并发数（1–20）',type:'number',min:1,max:20,value:catalogData.scrape_concurrency||1}],data=>request('/api/v1/admin/catalog/jobs',catalogJSON('POST',{kind:'scrape',library_id:Number(data.get('library_id')),providers:data.getAll('providers'),concurrency:Number(data.get('concurrency'))})),'选择一个或多个来源，多源按列表顺序回退。匹配结果存入 PostgreSQL。');byId('catalog-fields').append(metadataProviderChoices(catalogData.scrape_providers||['tmdb']));if(libraryID)byId('catalog-fields').querySelector('[name=library_id]').value=String(libraryID);}
+byId('scrape-add').addEventListener('click',()=>openLibraryScrape());
 async function downloadSTRM(url,body) {
     const identity = currentUser;const response = await fetch(url,{...catalogJSON('POST',body||{}),credentials:'same-origin',headers:{'X-Panelio-CSRF':'1','Content-Type':'application/json'}});
     if (!response.ok) { let result;try { result = await response.json(); } catch {}const error = new Error(errorMessages[result?.error] || 'STRM 生成失败');error.status = response.status;throw error; }
@@ -185,11 +203,12 @@ async function downloadSTRM(url,body) {
     const blob = await response.blob();if (identity !== currentUser) return;const objectURL = URL.createObjectURL(blob);const link = element('a');link.href = objectURL;link.download = 'panelio-strm.zip';document.body.append(link);link.click();link.remove();setTimeout(() => URL.revokeObjectURL(objectURL),1000);
     notify('STRM 已下载，附带 '+(response.headers.get('X-Panelio-STRM-NFO-Count')||'0')+' 个 NFO；未匹配文件保留原名。');
 }
-byId('strm-add').addEventListener('click',()=>{
+function openLibrarySTRM(libraryID){
     const defaults=catalogData.scrape_providers||['tmdb'];const configured=defaults.every(key=>catalogData.metadata_providers?.find(p=>p.id===key)?.configured);
-    openCatalogForm('生成 STRM 并保存数据库',[{key:'library_id',label:'媒体库',options:libraryOptions()},{key:'user_id',label:'普通播放账号 ID',type:'number',min:1},{key:'days',label:'有效天数',type:'number',min:1,max:30,value:7},{key:'concurrency',label:'刮削并发数（1–20）',type:'number',min:1,max:20,value:catalogData.scrape_concurrency||1},{key:'scrape_before_export',label:'生成前同步刮削',type:'checkbox',value:configured},{key:'include_nfo',label:'同时保存可选导出的 NFO 快照',type:'checkbox',value:false}],data=>request('/api/v1/admin/strm/exports',catalogJSON('POST',{library_id:Number(data.get('library_id')),user_id:Number(data.get('user_id')),days:Number(data.get('days')),store_in_database:true,include_nfo:data.has('include_nfo'),scrape_before_export:data.has('scrape_before_export'),...(data.has('scrape_before_export')?{providers:data.getAll('providers'),concurrency:Number(data.get('concurrency'))}:{})})).then(result=>notify('任务 #'+result.id+' 已加入队列，STRM 将自动保存数据库。')),'刮削资料与生成的 STRM 均存 PostgreSQL，无需下载。复用已有匹配，未匹配文件保留原名。有效期从生成完成时计算；ZIP 只是可选导出。');
-    const choices=metadataProviderChoices(defaults);const toggle=byId('catalog-fields').querySelector('[name=scrape_before_export]');const update=()=>{choices.hidden=!toggle.checked;};toggle.addEventListener('change',update);update();byId('catalog-fields').append(choices);
-});
+    openCatalogForm('生成 STRM 并保存数据库',[{key:'library_id',label:'媒体库',options:libraryOptions()},{key:'user_id',label:'普通播放账号 ID',type:'number',min:1},{key:'days',label:'有效天数',type:'number',min:1,max:30,value:7},{key:'concurrency',label:'刮削并发数（1–20）',type:'number',min:1,max:20,value:catalogData.scrape_concurrency||1},{key:'scrape_before_export',label:'生成前同步刮削',type:'checkbox',value:false},{key:'include_nfo',label:'同时保存可选导出的 NFO 快照',type:'checkbox',value:false}],data=>request('/api/v1/admin/strm/exports',catalogJSON('POST',{library_id:Number(data.get('library_id')),user_id:Number(data.get('user_id')),days:Number(data.get('days')),store_in_database:true,include_nfo:data.has('include_nfo'),scrape_before_export:data.has('scrape_before_export'),...(data.has('scrape_before_export')?{providers:data.getAll('providers'),concurrency:Number(data.get('concurrency'))}:{})})).then(result=>notify('任务 #'+result.id+' 已加入队列，STRM 将自动保存数据库。')),'刮削资料与生成的 STRM 均存 PostgreSQL，无需下载。复用已有匹配，未匹配文件保留原名。有效期从生成完成时计算；ZIP 只是可选导出。');
+    const choices=metadataProviderChoices(defaults);const toggle=byId('catalog-fields').querySelector('[name=scrape_before_export]');const update=()=>{choices.hidden=!toggle.checked;};toggle.addEventListener('change',update);update();byId('catalog-fields').append(choices);if(libraryID)byId('catalog-fields').querySelector('[name=library_id]').value=String(libraryID);
+}
+byId('strm-add').addEventListener('click',()=>openLibrarySTRM());
 async function exportStoredSTRM(id){if(catalogBusy)return;catalogBusy=true;const identity=currentUser;try{await downloadSTRM('/api/v1/admin/strm/exports/'+id+'/download');}catch(error){if(identity===currentUser){if(error.status===401)showLogin(error.message);else notify(error.message);}}finally{catalogBusy=false;}}
 async function showSTRMFiles(item,offset=0,directory=''){
     if(catalogBusy)return;const identity=currentUser,version=++catalogDialogVersion,pageAtRequest=page;
@@ -204,7 +223,7 @@ async function showSTRMFiles(item,offset=0,directory=''){
     }catch(error){if(identity===currentUser){if(error.status===401)showLogin(error.message);else notify(error.message);}}
 }
 for (const id of ['media-state']) byId(id).addEventListener('change',() => { offsets.media = 0;loadPage(); });
-byId('media-library').addEventListener('change',()=>{catalogFolder={source:0,directory:''};catalogFolderData=null;offsets.media=0;loadPage();});
+byId('media-library').addEventListener('change',()=>{const library=Number(byId('media-library').value),sources=catalogData.sources.filter(s=>s.enabled&&s.library_id===library);catalogFolder={source:sources.length===1?sources[0].id:0,directory:''};catalogFolderData=null;offsets.media=0;loadPage();});
 for (const id of ['catalog-job-status','catalog-job-kind']) byId(id).addEventListener('change',() => { catalogOffset = 0;loadPage(); });
 for (const direction of ['prev','next']) {
     byId('catalog-job-' + direction).addEventListener('click',() => { catalogOffset = Math.max(0,catalogOffset + (direction === 'prev' ? -pageSize : pageSize));loadPage(); });

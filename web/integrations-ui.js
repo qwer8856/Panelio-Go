@@ -16,7 +16,7 @@ let accessVersion = 0;
 let accessBusy = false;
 let storageBusy = false;
 const storageStates = {queued:'排队',running:'传输中',paused:'已暂停',completed:'已完成',failed:'失败',cancelled:'已取消'};
-const storageKinds = {drive_download:'Drive 下载',qb_upload:'qB 上传'};
+const storageKinds = {drive_download:'Drive 下载',organized_upload:'MP 整理文件上传',qb_upload:'qB 上传（已有任务）'};
 const storageCheckErrors={
     oauth_token_rejected:'Refresh Token 已失效、被撤销或与当前 Client ID 不匹配，请重新授权获取',
     oauth_client_rejected:'OAuth Client ID 或 Client Secret 无效，请核对同一客户端的凭据',
@@ -65,6 +65,7 @@ function renderStorageJobs(data,integrations,counters){
         const row=element('article','catalog-job');const heading=element('div','catalog-row-heading');
         heading.append(element('strong','','#'+job.id+' '+storageKinds[job.kind]),statusBadge(job.status));
         row.append(heading,element('p','',job.file_name),element('p','muted',formatBytes(job.offset_bytes)+' / '+formatBytes(job.size_bytes)+' · '+job.attempts+' 次尝试 · '+dateText(job.created_at)));
+        if(job.kind==='organized_upload')row.append(element('p','muted','目标目录结构：'+(job.target_relative_path||job.file_name)));
         if(job.size_bytes>0){const progress=element('progress','usage-meter');progress.max=job.size_bytes;progress.value=job.offset_bytes;progress.setAttribute('aria-label','文件传输进度');row.append(progress);}
         if(job.result_code&&job.result_code!=='completed')row.append(element('p','error-message',({google_drive_error:'Google Drive 请求失败，任务会按退避策略重试',qbittorrent_error:'qBittorrent 请求失败，任务会按退避策略重试',file_verification_failed:'上传完成后的文件校验失败',worker_interrupted:'服务重启中断，任务正在恢复',local_file_error:'本地文件不可用或校验信息已变化'})[job.result_code]||'传输失败，可重试或查看配置'));
         const actions=element('div','inline-actions');
@@ -74,11 +75,11 @@ function renderStorageJobs(data,integrations,counters){
     if(!data.jobs.length)byId('storage-list').append(element('p','empty','暂无存储任务'));
     byId('storage-page').textContent='第 '+(storageOffset/pageSize+1)+' 页';byId('storage-prev').disabled=storageOffset===0;byId('storage-next').disabled=data.jobs.length<pageSize;
     byId('summary').replaceChildren(...[
-        ['排队 / 传输中',counters.queued+' / '+counters.running,'最多两路并发，支持分块续传','signal'],
+        ['排队 / 传输中',counters.queued+' / '+counters.running,'上传并发 '+counters.upload_concurrency+' · 支持分块续传','signal'],
         ['已暂停',counters.paused,'可继续后从已确认位置恢复','clock'],
         ['24 小时完成',counters.completed_24h+' 项','已校验的文件传输','cloud'],
-        ['24 小时传输量',formatBytes(counters.bytes_24h),'qB 已完成上传待处理 '+counters.qb_pending,'disk']
-    ].map(card=>summaryCard([...card,'#integrations'])));
+        ['24 小时传输量',formatBytes(counters.bytes_24h),'内置上传服务与云盘下载','disk']
+    ].map(card=>summaryCard([...card,'#storage'])));
 }
 function renderIntegrationPage(data){
     integrationData=data;
@@ -130,10 +131,10 @@ function renderStorageAccess(data){
     if(page!=='settings')byId('summary').replaceChildren(...[
         ['本地磁盘',local.media_available?'可用':'未就绪','媒体目录 · '+(local.media_root||'未配置'),'disk','#media'],
         ['Google Drive',drive.configured?'已配置':'未配置',accessChecks.google_drive?.connected?'连接检查通过':'OAuth 存储连接','cloud','#access'],
-        ['qBittorrent',qb.configured?'已配置':'未配置','完成文件上传至 Google Drive','tasks','#storage'],
+        ['内置上传服务',uploadState?.root_available?'已就绪':'待挂载','MP 整理文件 · 并发 '+(uploadState?.data.concurrency||4),'cloud','#storage?kind=organized_upload'],
         ['凭据加密',data.encryption_available?'已启用':'待配置','数据库保存加密凭据','shield','#access']
     ].map((values,index)=>{
-        const card=summaryCard(values),provider=['local','google_drive','qbittorrent'][index];
+        const card=summaryCard(values),provider=['local','google_drive','upload'][index];
         if(provider)card.querySelector('.summary-icon').replaceChildren(storageProviderImage(provider));
         return card;
     }));

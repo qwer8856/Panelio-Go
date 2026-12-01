@@ -31,7 +31,9 @@ function renderCatalogFolders(){
     for(const folder of data.folders){const button=workspaceButton('','folder',()=>selectCatalogFolder(catalogFolder.source,folder.path),'folder-choice');button.append(element('span','',folder.name),element('small','',folder.count+' · 已刮削 '+folder.matched));folderNavigation.append(button);}
     folderNavigation.append(element('p','muted','当前目录 '+data.files_here+' 个文件 · 已刮削 '+data.matched_here));
 }
-const sourceDetails=element('details','library-source-details');sourceDetails.append(element('summary','','媒体库配置与本地来源'),byId('library-list'));mediaMain.querySelector('.card-header').after(sourceDetails);
+const sourceDetails=element('details','library-source-details');sourceDetails.append(element('summary','','媒体库配置与存储目录'),byId('library-list'));sourceDetails.open=true;mediaMain.querySelector('.card-header').after(sourceDetails);
+const allScanActions=element('div','library-all-scan inline-actions');allScanActions.append(workspaceButton('扫描全部媒体库','refresh',()=>scanMediaLibraries(null,'scan_full'),'button small'),workspaceButton('全部增量扫库','scan',()=>scanMediaLibraries(null,'scan_incremental'),'button small'));librarySidebar.append(allScanActions);
+byId('source-add').textContent='添加媒体来源';
 
 const organizer=byId('organization-section'),organizerColumns=organizer.firstElementChild;organizerColumns.className='organizer-results';
 const duplicatePanel=byId('organization-duplicates').closest('article'),gapPanel=byId('organization-gaps').closest('article');gapPanel.hidden=true;
@@ -45,11 +47,12 @@ workspaceTabs(byId('subtitles-section'),[['workbench','字幕工作台'],['sourc
 const subtitleTools=element('div','workspace-search-row'),subtitleSearch=element('input');subtitleSearch.type='search';subtitleSearch.placeholder='搜索本页字幕名称、语言或媒体 ID…';subtitleSearch.setAttribute('aria-label','搜索本页字幕');subtitleSearch.addEventListener('input',()=>{const q=subtitleSearch.value.toLowerCase();for(const row of byId('subtitle-list').children)row.hidden=q&&!row.textContent.toLowerCase().includes(q);});subtitleTools.append(subtitleSearch);byId('subtitle-list').before(subtitleTools);
 workspaceTabs(byId('files-section'),[['mounts','挂载管理'],['diagnostics','诊断',true],['backup','备份',true],['webdav','WebDAV',true],['cache','缓存',true],['offline','离线下载',true],['filelogs','文件日志',true]],()=>{},'mounts');
 workspaceSelectTabs('storage-section','storage-status');workspaceSelectTabs('scraping-section','catalog-job-status');
-const storageTypeTabs=workspaceSelectTabs('storage-section','storage-kind',[['','全部任务'],['drive_download','下载任务'],['qb_upload','上传任务'],['copy','复制任务',true]]);storageTypeTabs.classList.add('task-kind-tabs');
+byId('storage-kind').append(new Option('MP 整理文件上传','organized_upload'));
+const storageTypeTabs=workspaceSelectTabs('storage-section','storage-kind',[['','全部任务'],['drive_download','下载任务'],['organized_upload','上传任务'],['copy','复制任务',true]]);storageTypeTabs.classList.add('task-kind-tabs');
 
 function storageProviderImage(provider){
     const image=element('img','storage-provider-image');
-    image.src='/admin/assets/'+({local:'storage-local',google_drive:'google-drive',qbittorrent:'qbittorrent'})[provider]+'.svg';
+    image.src='/admin/assets/'+({local:'storage-local',google_drive:'google-drive',qbittorrent:'qbittorrent',upload:'upload'})[provider]+'.svg';
     image.alt='';image.width=56;image.height=56;return image;
 }
 function openStorageProvider(provider){
@@ -148,7 +151,9 @@ for(const [pageId,tabs]of [['subscriptions',[['requests','用户求片'],['torre
     const section=byId(pageId+'-section');section.classList.add('pending-workspace');workspaceTabs(section,tabs,()=>{},tabs[0][0]);
 }
 function refreshWorkspaceLayouts(){
+    if(typeof sourcePickerState!=='undefined'&&sourcePickerState&&sourcePickerState.page!==page)closeSourcePicker();
     if(page!=='drive')byId('cloud-file-dialog')?.close();
+    if(page!=='access')byId('upload-settings-dialog')?.close();
     cloudToolbar.hidden=page!=='access';
     for(const id of ['google_drive-config-dialog','qbittorrent-config-dialog','storage-picker-dialog','local-storage-dialog'])if(page!=='access'&&byId(id).open)byId(id).close();
     if(page==='media'){

@@ -25,6 +25,7 @@ services:
     volumes:
       - ./panelio/media:/media:ro
       - ./panelio/downloads:/downloads:ro
+      - ./panelio/organized:/organized:ro
       - ./panelio/transfer:/transfer
     extra_hosts:
       - "host.docker.internal:host-gateway"

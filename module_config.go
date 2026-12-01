@@ -96,6 +96,11 @@ func (api *mediaAPI) getModuleSettings(w http.ResponseWriter, r *http.Request, u
 		if !catalogError(w, err) {
 			writeJSON(w, 200, savedModule{revision, config})
 		}
+	case "upload":
+		config, revision, err := api.organizedConfig(ctx)
+		if !catalogError(w, err) {
+			writeJSON(w, 200, savedModule{revision, config})
+		}
 	default:
 		writeError(w, 404, "module_not_found")
 	}
@@ -144,6 +149,8 @@ func (api *mediaAPI) saveModuleSettings(w http.ResponseWriter, r *http.Request, 
 		value = &nodePreferences{}
 	case "scraping":
 		value = &scrapingSettings{Concurrency: 1}
+	case "upload":
+		value = &organizedSettings{}
 	default:
 		writeError(w, 404, "module_not_found")
 		return
@@ -175,6 +182,14 @@ func (api *mediaAPI) saveModuleSettings(w http.ResponseWriter, r *http.Request, 
 	case *scrapingSettings:
 		if !validMetadataProviders(config.Providers) || !validScrapeConcurrency(config.Concurrency) {
 			writeError(w, 400, "invalid_module_config")
+			return
+		}
+	case *organizedSettings:
+		if !validOrganizedSettings(*config) {
+			writeError(w, 400, "invalid_upload_settings")
+			return
+		}
+		if config.Enabled && !api.organizedReady(w) {
 			return
 		}
 	}

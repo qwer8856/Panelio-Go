@@ -27,6 +27,7 @@ type storageJob struct {
 	Kind, SourceKey, GoogleFileID, SourcePath, TargetPath, FileName, ParentID, MD5, ResultFileID, Owner string
 	UploadSession                                                                                       []byte
 	Attempts                                                                                            int
+	TargetRelativePath                                                                                  string
 }
 
 func (api *mediaAPI) enqueueCompletedQBFiles(parent context.Context) error {
@@ -168,9 +169,24 @@ func (api *mediaAPI) claimStorageJob(parent context.Context) (*storageJob, error
 	}
 	defer tx.Rollback(ctx)
 	var job storageJob
-	err = tx.QueryRow(ctx, `SELECT id,kind,source_key,google_file_id,source_relative_path,destination_relative_path,file_name,google_parent_id,size_bytes,source_modified_ns,md5_checksum,offset_bytes,upload_session,result_file_id,attempts
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('storage-claim:'||$1::bigint::text,0))`, api.serverID); err != nil {
+		return nil, err
+	}
+	var settings []byte
+	err = tx.QueryRow(ctx, `SELECT data FROM panelio_media.module_settings WHERE server_id=$1 AND module='upload'`, api.serverID).Scan(&settings)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	limit := decodeOrganized(settings).Concurrency
+	var uploading, legacy int
+	err = tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE kind='organized_upload'),count(*) FILTER(WHERE kind<>'organized_upload') FROM panelio_media.storage_jobs WHERE server_id=$1 AND status='running' AND lease_until>clock_timestamp()`, api.serverID).Scan(&uploading, &legacy)
+	if err != nil {
+		return nil, err
+	}
+	err = tx.QueryRow(ctx, `SELECT id,kind,source_key,google_file_id,source_relative_path,destination_relative_path,file_name,google_parent_id,size_bytes,source_modified_ns,md5_checksum,offset_bytes,upload_session,result_file_id,attempts,target_relative_path
 		FROM panelio_media.storage_jobs WHERE server_id=$1 AND ((status='queued' AND available_at<=clock_timestamp()) OR (status='running' AND lease_until<=clock_timestamp()))
-		ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED`, api.serverID).Scan(&job.ID, &job.Kind, &job.SourceKey, &job.GoogleFileID, &job.SourcePath, &job.TargetPath, &job.FileName, &job.ParentID, &job.Size, &job.SourceModifiedNS, &job.MD5, &job.Offset, &job.UploadSession, &job.ResultFileID, &job.Attempts)
+		AND ((kind='organized_upload' AND $2::integer<$3::integer) OR (kind<>'organized_upload' AND $4<2))
+		ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED`, api.serverID, uploading, limit, legacy).Scan(&job.ID, &job.Kind, &job.SourceKey, &job.GoogleFileID, &job.SourcePath, &job.TargetPath, &job.FileName, &job.ParentID, &job.Size, &job.SourceModifiedNS, &job.MD5, &job.Offset, &job.UploadSession, &job.ResultFileID, &job.Attempts, &job.TargetRelativePath)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -270,6 +286,8 @@ func (api *mediaAPI) runOneStorageJob(parent context.Context) error {
 	}()
 	if job.Kind == "drive_download" {
 		err = api.downloadDriveFile(ctx, job, runtime)
+	} else if job.Kind == "organized_upload" {
+		err = api.uploadOrganized(ctx, job, runtime)
 	} else {
 		err = api.uploadQBFile(ctx, job, runtime)
 	}
@@ -492,11 +510,14 @@ func (api *mediaAPI) finishDownload(ctx context.Context, job *storageJob, file *
 	return nil
 }
 func (api *mediaAPI) uploadQBFile(ctx context.Context, job *storageJob, runtime integrationRuntime) error {
-	if runtime.drive == nil || !runtime.drive.enabled() || runtime.qbRoot == nil {
-		return errors.New("qBittorrent or Google Drive is not configured")
+	return api.uploadLocalFile(ctx, job, runtime, runtime.qbRoot)
+}
+func (api *mediaAPI) uploadLocalFile(ctx context.Context, job *storageJob, runtime integrationRuntime, sourceRoot *os.Root) error {
+	if runtime.drive == nil || !runtime.drive.enabled() || sourceRoot == nil {
+		return errors.New("local upload source or Google Drive is not configured")
 	}
 	if !validTransferPath(job.SourcePath) {
-		return errors.New("invalid qBittorrent file path")
+		return errors.New("invalid local upload file path")
 	}
 	if job.ResultFileID != "" {
 		_, err := runtime.drive.verifyFile(ctx, job.ResultFileID, job.Size, job.MD5)
@@ -505,26 +526,26 @@ func (api *mediaAPI) uploadQBFile(ctx context.Context, job *storageJob, runtime 
 		}
 		return api.completeStorageJob(ctx, job, job.ResultFileID)
 	}
-	file, err := runtime.qbRoot.Open(job.SourcePath)
+	file, err := sourceRoot.Open(job.SourcePath)
 	if err != nil {
-		return errors.New("completed qBittorrent file is unavailable")
+		return errors.New("local upload source file is unavailable")
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() != job.Size || info.ModTime().UnixNano() != job.SourceModifiedNS {
-		return errors.New("completed qBittorrent file changed after queuing")
+		return errors.New("local upload source file changed after queuing")
 	}
 	if job.Size <= 0 || job.Size > 1<<50 {
-		return errors.New("qBittorrent file size is unsupported")
+		return errors.New("local upload file size is unsupported")
 	}
 	if job.MD5 == "" {
 		hasher := md5.New()
 		if _, err = io.Copy(hasher, file); err != nil {
-			return errors.New("qBittorrent file could not be hashed")
+			return errors.New("local upload file could not be hashed")
 		}
 		job.MD5 = hex.EncodeToString(hasher.Sum(nil))
 		if _, err = file.Seek(0, io.SeekStart); err != nil {
-			return errors.New("qBittorrent file could not be reset")
+			return errors.New("local upload file could not be reset")
 		}
 		if err = api.persistStorageProgress(ctx, job, job.Offset, job.UploadSession, job.MD5, ""); err != nil {
 			return err
@@ -586,7 +607,7 @@ func (api *mediaAPI) uploadQBFile(ctx context.Context, job *storageJob, runtime 
 		n, readErr := file.ReadAt(chunk, offset)
 		if readErr != nil && readErr != io.EOF || int64(n) != length {
 			clear(chunk)
-			return errors.New("qBittorrent file was truncated during upload")
+			return errors.New("local upload file was truncated during upload")
 		}
 		next, created, uploadErr := runtime.drive.uploadRange(ctx, session, chunk, offset, job.Size)
 		clear(chunk)

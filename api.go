@@ -49,6 +49,7 @@ type mediaAPI struct {
 	telegram            *telegramClient
 	transferRoot        *os.Root
 	qbRoot              *os.Root
+	organizedRoot       *os.Root
 	transferCrypt       []byte
 	integrationRuntime  atomic.Pointer[integrationRuntime]
 	integrationMu       sync.Mutex

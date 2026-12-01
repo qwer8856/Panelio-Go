@@ -128,7 +128,9 @@ function prepareWorkspacePage(previous,route){
     if(typeof refreshWorkspaceLayouts==='function')refreshWorkspaceLayouts();
 }
 function clearWorkspaceUI(){
+    closeSourcePicker();
     clearDriveBrowser();
+    clearUploadUI();
     workspaceEpoch++;userDetailVersion++;userDetail=null;editingUser=null;editingEntry=null;entriesData=null;usersResult=null;userSelected.clear();userQuery={q:'',status:'',expiry:'',usage:'',created:'',sort:'created',direction:'desc'};userTotal=0;userSaving=false;entrySaving=false;jumpRecent=[];stopNotificationPolling();
     for(const id of ['user-detail-dialog','user-edit-dialog','user-renew-dialog','entry-edit-dialog','entry-proxy-dialog','google_drive-config-dialog','qbittorrent-config-dialog'])byId(id)?.close();
     for(const id of ['user-detail-identity','user-detail-metrics','user-detail-policy','user-detail-renewal','user-detail-tabs','user-detail-content','user-edit-fields','entry-edit-fields','entry-list','user-conditions','entry-proxy-code','notification-list','notification-toasts'])byId(id).replaceChildren();

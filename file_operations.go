@@ -85,7 +85,7 @@ func (api *mediaAPI) listOperationFiles(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	runtime := api.integrationSnapshot()
-	roots := map[string]*os.Root{"media": api.root, "transfer": runtime.transferRoot, "downloads": runtime.qbRoot}
+	roots := map[string]*os.Root{"media": api.root, "transfer": runtime.transferRoot, "downloads": runtime.qbRoot, "organized": api.organizedRoot}
 	root, exists := roots[rootName]
 	if !exists {
 		writeError(w, 400, "invalid_file_root")

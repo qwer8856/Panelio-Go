@@ -3,10 +3,10 @@
 Go / PostgreSQL / Redis 媒体服务与管理后台。目标仓库：
 [qwer8856/Panelio-Go](https://github.com/qwer8856/Panelio-Go)。
 
-**当前为开发版本，数据库 schema 为 15。** Docker 镜像为 `gongjuren8856/panelio-go:1.0.1`（亦提供 `latest`），
+**当前为开发版本，数据库 schema 为 16。** Docker 镜像为 `gongjuren8856/panelio-go:1.0.1`（亦提供 `latest`），
 首次安装推荐使用下方的 1Panel 镜像编排，无需在服务器编译源码。
 已支持本地多媒体库、全量/增量扫描、TMDB / TVDB / 本地 NFO
-匹配与豆瓣兼容接口、STRM、Google Drive 浏览与分块下载、qB 完成上传到 Drive、Telegram Bot/Webhook 和持久通知。
+匹配与豆瓣兼容接口、STRM、Google Drive 浏览与分块下载、MP 整理文件经内置服务上传到 Drive、Telegram Bot/Webhook 和持久通知。
 Google / qB / Telegram 的测试使用本地模拟服务；真实账号、公网 Webhook 和第三方播放器尚未联调。
 另提供数据库配置中心、访问管控、日志搜索/留存、字幕上传与关联、重复/缺集检查、
 Google 分享单文件本地下载和挂载目录检查。Drive 变更游标、云端复制、Workspace 文件导出、
@@ -20,8 +20,8 @@ Google 分享单文件本地下载和挂载目录检查。Drive 变更游标、�
 默认刮削并发可在“系统配置 → 媒体与刮削”保存，新建刮削或同步刮削 STRM 任务时也可单独指定 1–20。
 系统配置保留站点、媒体与刮削、Telegram；节点与分流、云盘管理和访问管控从侧栏进入。
 弹窗支持点击外部空白关闭，提交期间防止误关。
-“云盘管理 → 添加云盘”先选择存储类型，Google Drive、本地磁盘和 qBittorrent 提供彩色图标。
-qBittorrent 位于传输服务分组；Google Drive 使用一个 OAuth 连接访问个人盘和有权限的共享云端硬盘。
+“云盘管理 → 添加云盘”先选择存储类型，Google Drive 与本地磁盘提供彩色图标。
+传输服务提供独立的 MP 整理目录上传设置；Google Drive 使用一个 OAuth 连接访问个人盘和有权限的共享云端硬盘。
 配置保存和连接测试的结果会显示在配置弹窗内；保存失败保留输入，新建连接默认启用。
 云盘页以独立卡片展示默认目录、本地挂载和已识别的共享盘，支持名称与状态筛选。
 “浏览文件”进入独立的文件管理页，自动读取当前云盘目录；提供云盘导航、文件夹打开、
@@ -37,7 +37,7 @@ git clone https://github.com/qwer8856/Panelio-Go.git /opt/panel-go
 cd /opt/panel-go
 cp .env.example .env
 chmod 600 .env
-mkdir -p panelio/media panelio/downloads panelio/transfer postgres/data redis/data
+mkdir -p panelio/media panelio/downloads panelio/transfer panelio/organized postgres/data redis/data
 chown 65532:65532 panelio/transfer
 ```
 
@@ -51,7 +51,8 @@ chown 65532:65532 panelio/transfer
 ├── panelio/
 │   ├── media/          # 媒体文件，只读挂载
 │   ├── downloads/      # 可选 qB 完成目录，只读挂载
-│   └── transfer/       # Drive 下载和续传文件
+│   ├── transfer/       # Drive 下载和续传文件
+│   └── organized/      # MoviePilot 整理输出，只读挂载
 ├── postgres/data/      # PostgreSQL 持久数据库
 └── redis/data/         # Redis 独立目录；当前配置仍使用短期内存状态
 ```
@@ -126,7 +127,7 @@ if [ ! -f .env ]; then
   curl --fail --location https://raw.githubusercontent.com/qwer8856/Panelio-Go/main/.env.example --output .env
 fi
 chmod 600 /opt/panel-go/.env
-mkdir -p /opt/panel-go/panelio/media /opt/panel-go/panelio/downloads
+mkdir -p /opt/panel-go/panelio/media /opt/panel-go/panelio/downloads /opt/panel-go/panelio/organized
 mkdir -p /opt/panel-go/panelio/transfer /opt/panel-go/postgres/data /opt/panel-go/redis/data
 chown 65532:65532 /opt/panel-go/panelio/transfer
 chown 70:70 /opt/panel-go/postgres/data
@@ -195,14 +196,14 @@ Drive Workspace 原生文件目前不能导出，云端复制和 changes cursor 
 云盘管理支持目录浏览与有权限的个人盘 / 共享盘识别，分享转存仍只支持单文件。
 下载完成后仍需管理员自行决定如何移动或入库；Panelio 不会自动删除 Drive 源文件。
 
-### qBittorrent
+### qBittorrent（旧集成兼容）
 
 将 `PANELIO_MEDIA_QB_COMPLETED_ROOT` 设为 `/downloads`，把 qB 的完成目录对应宿主路径以只读方式挂载到 `/downloads`。
 qB Web API 返回的 `content_path`
 必须与 Panelio 容器中映射后的路径一致；不能只挂载宿主路径而忽略 qB 容器内路径映射。
 
-在“存储接入”填写 qB Web API 地址、用户名和密码，保存后测试连接。完成目录必须已经通过 Compose 只读挂载，
-网页不能扩大容器可访问的文件系统范围。
+旧 qB 集成仍支持环境默认值及已有数据库配置，新版云盘页的传输入口改为下文的 MP 内置上传服务。
+完成目录必须已经通过 Compose 只读挂载，网页不能扩大容器可访问的文件系统范围。
 
 如果 qB 在另一个 Docker 容器中，把两个容器连接到同一可达网络，并在 `PANELIO_MEDIA_QB_URL`
 使用 qB 服务名和 Web API 端口。qB 在宿主机时可使用 `http://host.docker.internal:端口`。
@@ -289,7 +290,7 @@ STRM 内含专用播放凭证，应妥善保存。反代访问日志也应省略
 结果不能当作整季完整性或相同文件内容的证明。
 
 “分享转存”只接收 Google Drive 单文件链接/ID，使用当前 OAuth 权限核对，加入本地下载队列；
-不变更远端分享权限，不支持整个分享文件夹或云端复制。“文件运维”只读检查已经挂载的三个目录。
+不变更远端分享权限，不支持整个分享文件夹或云端复制。“文件运维”只读检查已经挂载的目录。
 “系统日志”支持事件代码、级别、组件和时间检索；留存策略只清理运行日志，不删除安全审计和流量记录。
 调度中心可配置 qB 完成同步与日志清理的间隔/Cron/启停。数据库保存的配置优先于环境默认值；
 数据库清空或停用的集成不会因重启而自动重新启用。
@@ -329,3 +330,34 @@ Google Drive 在“云盘管理”保存 OAuth Client ID / Secret / Refresh Toke
 同一媒体库可导出 STRM，STRM 访问继续经过面板的授权、线路规则与流量统计。
 本地模拟验证覆盖 Range / HEAD / 上游拒绝 / STRM 撤销与 Google 文件名自动刮削；
 真实账号权限、配额、带宽及具体播放器解码能力仍需真实环境联调，无转码兜底。
+
+## MP 整理文件上传与媒体库闭环
+
+“云盘管理 → 传输服务”是面板内置的上传服务。MoviePilot 负责整理文件，Panelio 读取整理完成目录，
+按原文件夹层级上传视频、NFO、海报和字幕到已接入的 Google Drive；本地原文件保留。
+qB 的旧集成仍可供已有任务使用，MP 上传流程不依赖 qB Web API。
+
+将 MP 的整理输出目录只读挂载到面板容器 `/organized`，并设置启动项：
+
+```dotenv
+PANELIO_MEDIA_ORGANIZED_ROOT=/organized
+```
+
+1Panel 编排默认使用 `/opt/panel-go/panelio/organized:/organized:ro`；如果 MP 整理文件在别处，
+把冒号左侧改成实际整理目录。修改挂载与 `.env` 后重新创建面板容器。
+在“上传设置”选择整理目录内的相对路径、目标 Google 文件夹、同时上传文件数（1–64）与稳定等待时间。
+空的目标 ID 使用 Google 连接的默认文件夹。开启自动上传后每 30 秒扫描；也可手动“扫描整理目录”。
+文件须在连续观察中保持大小和修改时间不变，且达到稳定等待时间，才创建去重上传任务；
+尚未稳定的文件会在后续扫描中继续检查。分块上传可续传，成功后校验远端大小与 MD5。
+可从上传队列暂停、继续或重试。修改并发作用于后续任务，已运行任务完成后释放占用。
+
+媒体库管理与 Emby 客户端使用同一套库和媒体记录：
+
+1. 新建媒体库时选择本地磁盘或 Google Drive，点击“浏览存储目录”选择实际目录；Google 选择器显示个人盘与共享盘。
+2. 每个库可以单独全量/增量扫库，也可“扫描全部媒体库”。重复提交会跳过已有扫描任务的来源。
+3. 扫描后在该库“生成 STRM”，后台保存播放入口到 PostgreSQL；可随后单独“刮削媒体库”，或选择生成前同步刮削。
+4. 用户使用 Emby 客户端，通过面板配置的可达节点线路地址登录，看到同名的启用媒体库和刮削资料，播放读取对应的本地或云盘原文件。
+
+新建的空库也会出现在 Emby 库列表中；停用的库及其独有媒体不再提供给用户。
+STRM 使用稳定媒体 ID，生成后补充刮削资料不要求重建播放入口。STRM 的专用播放授权仍按账号、库和有效期校验。
+节点地址必须实际转发到此面板的 Emby 兼容接口；仅添加线路记录不会自动部署反向代理。
