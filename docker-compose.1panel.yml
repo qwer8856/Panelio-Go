@@ -4,8 +4,8 @@
 #   data:   /opt/panel-go/{panelio,postgres,redis}
 services:
   migrate:
-    image: panelio-go:source
-    pull_policy: never
+    build:
+      context: /opt/panel-go/source
     platform: linux/amd64
     restart: "no"
     command: ["migrate"]
@@ -22,8 +22,6 @@ services:
   panelio:
     build:
       context: /opt/panel-go/source
-    image: panelio-go:source
-    pull_policy: never
     platform: linux/amd64
     restart: unless-stopped
     env_file:

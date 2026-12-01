@@ -105,6 +105,8 @@ unset panelio_admin_password
 源码完整克隆到 `/opt/panel-go/source`，`.env` 必须实际存在于 `/opt/panel-go/.env`；
 1Panel 自己保存编排文件的目录可以是 `/opt/1panel/docker/compose/paneliogo`，
 因为该编排使用绝对路径加载配置、源码和数据。不要把编排 YAML 保存为 `.env`，两者是不同文件。
+该专用文件对 `migrate` 和 `panelio` 都声明 `build`，不填写应用 `image` 字段，
+避免 1Panel 把本地构建镜像当成远端镜像预先拉取。PostgreSQL 与 Redis 仍使用官方镜像。
 
 先通过 SSH 准备源码、配置模板和目录：
 
