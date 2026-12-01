@@ -110,6 +110,7 @@ func (api *mediaAPI) handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/admin/scans", api.protect(true, api.listScans))
 	mux.HandleFunc("POST /api/v1/admin/scans", api.protect(true, api.enqueueScan))
 	mux.HandleFunc("GET /api/v1/admin/dashboard", api.protect(true, api.dashboard))
+	mux.HandleFunc("GET /api/v1/admin/reports", api.protect(true, api.playbackReports))
 	mux.HandleFunc("GET /api/v1/admin/events", api.protect(true, api.listHTTPEvents))
 	mux.HandleFunc("GET /api/v1/admin/audit", api.protect(true, api.listAuditEvents))
 	mux.HandleFunc("GET /api/v1/admin/google/network", api.protect(true, api.googleNetworkStatus))

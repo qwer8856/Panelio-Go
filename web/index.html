@@ -16,6 +16,7 @@
   <script defer src="/admin/cloud-browser.js"></script>
   <script defer src="/admin/upload-ui.js"></script>
   <script defer src="/admin/source-picker.js"></script>
+  <script defer src="/admin/playback-reports.js"></script>
 </head>
 <body>
   <svg class="symbol-library" aria-hidden="true">
@@ -122,7 +123,7 @@
             <article class="card library-health"><div class="card-header"><div><h2>媒体库健康矩阵</h2><p class="muted">当前已接入的媒体来源</p></div><a href="#media">媒体管理 →</a></div><div id="catalog-overview" class="card-body"></div></article>
           </div>
         </section>
-        <section id="reports-section" class="card" hidden><div class="card-header"><div><h2>流量与播放请求趋势</h2><p class="muted">观看时长待接入播放器会话后统计</p></div><select id="report-range" aria-label="报表时间范围"><option value="24h">近 24 小时</option><option value="7d" selected>近 7 天</option><option value="30d">近 30 天</option></select></div><div id="report-chart" class="chart"></div><div class="chart-legend"><span>● 完整周期</span><span class="current-period-key">┄ 当前周期进行中</span></div><div class="report-columns"><div><h2>热门内容</h2><div id="report-hot"></div></div><div><h2>客户端分布</h2><div id="report-clients"></div></div></div></section>
+        <section id="reports-section" class="playback-reports" hidden></section>
         <section id="media-section" class="card" hidden>
           <div class="card-header"><h2>媒体库与来源</h2><div class="inline-actions"><button id="library-add" class="button small">新建媒体库</button><button id="source-add" class="button small">添加本地来源</button></div></div>
           <div id="library-list" class="catalog-library-grid card-body"></div>

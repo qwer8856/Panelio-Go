@@ -138,8 +138,8 @@ function renderStorageAccess(data){
         if(provider)card.querySelector('.summary-icon').replaceChildren(storageProviderImage(provider));
         return card;
     }));
-    byId('access-local-status').className='badge '+(local.media_available&&local.transfer_available?'success':'danger');
-    byId('access-local-status').textContent=local.media_available&&local.transfer_available?'挂载可用':'挂载未就绪';
+    byId('access-local-status').className='badge '+(local.media_available?'success':'danger');
+    byId('access-local-status').textContent=local.media_available?'挂载可用':'挂载未就绪';
     byId('access-media-root').textContent=local.media_root||'未配置';
     byId('access-transfer-root').textContent=(local.transfer_root||'未配置')+(local.transfer_available?' · 可用':' · 不可用');
     byId('access-qb-root').textContent=(local.qb_root||'未配置')+(local.qb_root_available?' · 可用':' · 不可用');
@@ -177,7 +177,7 @@ function renderStorageAccess(data){
     renderCloudAccounts(data);
 }
 function setAccessBusy(busy){accessBusy=busy;for(const formId of ['drive-access-form','qb-access-form'])for(const control of byId(formId).querySelectorAll('input,button'))control.disabled=busy;}
-function leaveStorageAccess(){for(const id of ['storage-picker-dialog','local-storage-dialog'])byId(id)?.close();clearCloudSpaces();accessVersion++;accessChecks={};accessDirty={google_drive:false,qbittorrent:false};accessDraftRevision={};accessData=null;setAccessBusy(false);byId('drive-access-form').reset();byId('qb-access-form').reset();}
+function leaveStorageAccess(){for(const id of ['storage-picker-dialog','local-storage-dialog'])byId(id)?.close();accessVersion++;accessChecks={};accessDirty={google_drive:false,qbittorrent:false};accessDraftRevision={};accessData=null;setAccessBusy(false);byId('drive-access-form').reset();byId('qb-access-form').reset();}
 async function reloadStorageAccess(provider){
     if(accessBusy||!currentUser)return;
     const identity=currentUser,version=++accessVersion;setAccessBusy(true);

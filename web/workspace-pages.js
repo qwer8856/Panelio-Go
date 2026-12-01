@@ -103,7 +103,7 @@ function openLocalStorage(){
     localStorageDialog.showModal();
 }
 const localCardHeading=byId('access-local-status').closest('article').querySelector('h2');localCardHeading.prepend(storageProviderImage('local'));localCardHeading.classList.add('storage-provider-heading');
-const cloudToolbar=element('div','workspace-section-toolbar');cloudToolbar.append(element('h2','','云盘与本地存储'),workspaceButton('添加云盘','plus',()=>storagePicker.showModal(),'button primary'));byId('access-section').before(cloudToolbar);cloudToolbar.id='cloud-account-toolbar';cloudToolbar.hidden=true;
+const cloudToolbar=element('div','workspace-section-toolbar');cloudToolbar.append(element('h2','','已接入云盘'),workspaceButton('添加云盘','plus',()=>storagePicker.showModal(),'button primary'));byId('access-section').before(cloudToolbar);cloudToolbar.id='cloud-account-toolbar';cloudToolbar.hidden=true;
 
 // Settings use a category rail, as opposed to a grid of unrelated forms.
 const settings=byId('settings-section'),settingsOriginal=settings.querySelector('.access-layout'),settingsPanels=[...settingsOriginal.children];settingsOriginal.className='settings-category-content';

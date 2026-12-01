@@ -128,6 +128,7 @@ function prepareWorkspacePage(previous,route){
     if(typeof refreshWorkspaceLayouts==='function')refreshWorkspaceLayouts();
 }
 function clearWorkspaceUI(){
+    clearPlaybackReports();
     closeSourcePicker();
     clearDriveBrowser();
     clearUploadUI();
@@ -139,7 +140,7 @@ function clearWorkspaceUI(){
     if(typeof refreshWorkspaceLayouts==='function')refreshWorkspaceLayouts();
 }
 function renderWorkspaceExtensions(){
-    if(['subscriptions','cloudplayback','portal'].includes(page))byId('summary').hidden=true;
+    if(['subscriptions','cloudplayback','portal','access','reports'].includes(page))byId('summary').hidden=true;
     if(typeof refreshWorkspaceLayouts==='function')refreshWorkspaceLayouts();
 }
 function toggleDesktopSidebar(){document.body.classList.toggle('sidebar-collapsed');const collapsed=document.body.classList.contains('sidebar-collapsed');collapseButton.setAttribute('aria-label',collapsed?'展开侧边栏':'收起侧边栏');collapseButton.title=(collapsed?'展开':'收起')+'侧边栏 (Ctrl B)';}

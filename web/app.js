@@ -31,7 +31,7 @@ document.addEventListener('cancel', event => {
 
 const pages = {
     overview: ['仪表盘', '实时监控媒体服务、传输流量、安全事件与任务状态'],
-    reports: ['播放报表', '按时间查看媒体请求、发送流量与客户端分布'],
+    reports: ['播放报表', '查看播放趋势、活跃用户、流量与设备分布'],
     media: ['媒体管理', '浏览已入库的媒体文件，按名称快速查找'],
     scraping: ['刮削任务', '管理扫描、多来源刮削、重试和人工纠正'],
     strm: ['STRM 管理', '生成播放入口文件，管理专用播放授权与到期时间'],
@@ -391,7 +391,8 @@ async function loadPage() {
             surface==='nodes'?request('/api/v1/admin/entries',options):Promise.resolve(null),
             page==='settings'&&surface!=='settings'?request('/api/v1/admin/settings/system',options):Promise.resolve(null),
             page==='media'&&catalogFolder.source?request('/api/v1/admin/catalog/folders?'+new URLSearchParams({source_id:catalogFolder.source,directory:catalogFolder.directory}),options):Promise.resolve(null),
-            ['access','storage'].includes(page)?request('/api/v1/admin/storage/upload',options):Promise.resolve(null)
+            ['access','storage'].includes(page)?request('/api/v1/admin/storage/upload',options):Promise.resolve(null),
+            page==='reports'?request('/api/v1/admin/reports?'+playbackReportParams(),options):Promise.resolve(null)
         ]);
         if (version !== loadingVersion) return;
         let selectedRuns = null;
@@ -423,7 +424,7 @@ async function loadPage() {
         if(page==='settings')renderSettingsCards((surface==='settings'?results[7]:results[9]).data,results[6]);
         if (page === 'users') { accounts = results[1].users; renderWorkspaceUsers(results[1]); }
         if (page === 'overview') { jobs = results[1].runs; renderOverview(); renderLibraryOverview(); }
-        if (page === 'reports') renderReports();
+        if (page === 'reports') renderPlaybackReports(results[12]);
         if (surface === 'nodes') renderWorkspaceNodes(results[8]);
         renderWorkspaceExtensions();
         if (page === 'security') { events = results[1].events; renderEvents(); }

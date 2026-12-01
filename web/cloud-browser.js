@@ -4,7 +4,7 @@ Object.assign(errorMessages,{invalid_drive_query:'文件夹 ID、搜索条件或
 
 const cloudSpaceNames = {my_drive:'个人云盘',shared_drive:'共享云端硬盘',shared_with_me:'他人共享目录',unknown:'Google Drive'};
 let cloudSpaces = {data:null,error:'',pending:null,identity:null,revision:null,version:0};
-const driveBrowser = {folder:'',query:'',tokens:[''],index:0,data:null,access:null,view:'list'};
+const driveBrowser = {folder:'',query:'',space:'',tokens:[''],index:0,data:null,access:null,view:'list'};
 
 // Keep account configuration in dialogs and use the page for actual storage sources.
 const cloudSection = byId('access-section');
@@ -25,7 +25,7 @@ const cloudAccounts = element('div','cloud-account-grid');cloudAccounts.id='clou
 const sharedAccounts = element('div','cloud-shared-accounts');sharedAccounts.id='cloud-shared-accounts';
 const cloudAddCard = workspaceButton('','',()=>storagePicker.showModal(),'cloud-add-card');cloudAddCard.setAttribute('aria-label','添加云盘连接');
 cloudAddCard.append(icon('plus'),element('strong','','添加云盘'),element('span','','选择存储类型，接入新的连接'));
-cloudAccounts.append(driveAccountCard,localAccount,sharedAccounts,cloudAddCard);
+cloudAccounts.append(driveAccountCard,localAccount,cloudAddCard);
 const serviceSection=element('section','cloud-service-section'),serviceHeading=element('div','cloud-service-heading');
 serviceHeading.append(element('h2','','传输服务'),element('span','muted','MP 整理目录 → 内置上传服务 → 云盘'));
 const legacyQB=byId('access-qb-status').closest('article');legacyQB.hidden=true;
@@ -36,19 +36,21 @@ driveAccountCard.querySelector('.cloud-account-actions').insertBefore(spaceButto
 const filterBar=element('div','cloud-filter-bar'),filterLabel=element('label','cloud-search');
 const cloudSearch=element('input');cloudSearch.type='search';cloudSearch.placeholder='搜索云盘名称或类型';cloudSearch.setAttribute('aria-label','搜索云盘');
 filterLabel.append(icon('search'),cloudSearch);
-const cloudFilter=element('select');cloudFilter.setAttribute('aria-label','云盘状态筛选');
-for(const [value,label] of [['','全部状态'],['configured','已配置'],['unconfigured','未配置']]){const option=element('option','',label);option.value=value;cloudFilter.append(option);}
-const cloudCount=element('span','muted');cloudCount.id='cloud-source-count';filterBar.append(filterLabel,cloudFilter,cloudCount);cloudSection.prepend(filterBar);
+const cloudFilter=element('div','cloud-status-filters');cloudFilter.setAttribute('role','group');cloudFilter.setAttribute('aria-label','按状态筛选云盘');let cloudStatus='';
+const cloudType=element('select');cloudType.setAttribute('aria-label','按网盘类型筛选');for(const [value,name]of [['','全部网盘类型'],['google_drive','Google Drive'],['local','本地磁盘']])cloudType.append(new Option(name,value));
+const cloudCount=element('span','muted');cloudCount.id='cloud-source-count';
+const cloudView=element('div','cloud-view-switch');cloudView.setAttribute('role','group');cloudView.setAttribute('aria-label','云盘视图');for(const [view,name,key]of [['grid','卡片','grid'],['list','列表','file']]){const button=workspaceButton(name,key,()=>{cloudAccounts.classList.toggle('cloud-account-list',view==='list');for(const b of cloudView.children)b.setAttribute('aria-pressed',String(b===button));},'button small');button.setAttribute('aria-pressed',String(view==='grid'));cloudView.append(button);}
+filterBar.append(filterLabel,cloudFilter,cloudType,cloudCount,cloudView);cloudSection.prepend(filterBar);
 const cloudEmpty=element('p','cloud-filter-empty','没有匹配的云盘，请调整搜索或筛选条件。');cloudEmpty.hidden=true;cloudAccounts.after(cloudEmpty);
-cloudSearch.addEventListener('input',filterCloudAccounts);cloudFilter.addEventListener('change',filterCloudAccounts);
+cloudSearch.addEventListener('input',filterCloudAccounts);cloudType.addEventListener('change',filterCloudAccounts);
 
 function cloudInfoRow(label,value){const row=element('div','cloud-info-row');row.append(element('span','',label),element('strong','',value||'—'));return row;}
 function clearCloudSpaces(){cloudSpaces={data:null,error:'',pending:null,identity:null,revision:null,version:cloudSpaces.version+1};spacesResult.replaceChildren();sharedAccounts.replaceChildren();}
 function filterCloudAccounts(){
-    const query=cloudSearch.value.trim().toLowerCase(),status=cloudFilter.value;
-    const cards=[driveAccountCard,localAccount,...sharedAccounts.children];let visible=0;
-    for(const card of cards){card.hidden=!!((query&&!card.textContent.toLowerCase().includes(query))||(status&&card.dataset.cloudState!==status));if(!card.hidden)visible++;}
-    cloudEmpty.hidden=visible>0;cloudCount.textContent=cards.length+' 个存储来源';
+    const query=cloudSearch.value.trim().toLowerCase(),cards=[driveAccountCard,localAccount];let visible=0;
+    for(const card of cards){card.hidden=!!((query&&!card.textContent.toLowerCase().includes(query))||(cloudStatus&&card.dataset.cloudState!==cloudStatus)||(cloudType.value&&card.dataset.cloudProvider!==cloudType.value));if(!card.hidden)visible++;}
+    cloudFilter.replaceChildren(...[['','全部',cards.length],['configured','已接入',cards.filter(c=>c.dataset.cloudState==='configured').length],['unconfigured','待配置',cards.filter(c=>c.dataset.cloudState==='unconfigured').length]].map(([value,name,count])=>{const b=workspaceButton('','',()=>{cloudStatus=value;filterCloudAccounts();},'');b.setAttribute('aria-pressed',String(value===cloudStatus));b.append(element('span','',name),element('small','',count));return b;}));
+    cloudEmpty.hidden=visible>0;cloudCount.textContent=visible+' / '+cards.length+' 个挂载';
 }
 function renderCloudAccounts(data){
     const drive=data.google_drive,qb=data.qbittorrent;
@@ -66,7 +68,7 @@ async function readCloudSpaces(config,force=false){
         if(!force&&(cloudSpaces.data||cloudSpaces.error))return cloudSpaces.data;
     }
     const identity=currentUser,version=cloudSpaces.version+1;
-    cloudSpaces={data:null,error:'',identity,revision:config.revision,version,pending:null};
+    cloudSpaces={data:cloudSpaces.identity===identity&&cloudSpaces.revision===config.revision?cloudSpaces.data:null,error:'',identity,revision:config.revision,version,pending:null};
     const pending=(async()=>{
         try{
             const data=await request('/api/v1/admin/drive/spaces');
@@ -83,16 +85,8 @@ function renderCloudSpaceCards(){
     const data=cloudSpaces.data;spacesResult.replaceChildren();sharedAccounts.replaceChildren();
     if(!configured){spacesResult.append(element('p','cloud-account-hint','连接个人云盘与共享云端硬盘'),element('p','muted','填写 OAuth 授权后即可浏览文件。'));}
     else if(data){
-        spacesResult.append(cloudInfoRow('当前空间',cloudSpaceNames[data.space_kind]||'Google Drive'),cloudInfoRow('默认目录',data.folder_name));
-        const identifier=cloudInfoRow('目录 ID',data.folder_id);identifier.lastElementChild.title=data.folder_id;spacesResult.append(identifier);
-        for(const shared of data.shared_drives||[]){
-            if(shared.id===data.folder_id)continue;
-            const card=element('article','card cloud-account-card');card.dataset.cloudState='configured';
-            const header=element('div','card-header'),identity=element('div','cloud-account-identity'),copy=element('div');
-            copy.append(element('h2','',shared.name),element('p','muted','Google Drive · 共享云端硬盘'));identity.append(storageProviderImage('google_drive'),copy);header.append(identity,element('span','badge success','可访问'));
-            const body=element('div','cloud-account-info');body.append(cloudInfoRow('连接方式','使用已保存的 Google 授权'),cloudInfoRow('云盘 ID',shared.id));body.lastElementChild.lastElementChild.title=shared.id;
-            const actions=element('div','cloud-account-actions');const browse=element('a','button small cloud-browse','浏览文件');browse.href=driveRoute(shared.id);actions.append(element('span','muted','共享云端硬盘'),browse);card.append(header,body,actions);sharedAccounts.append(card);
-        }
+        spacesResult.append(cloudInfoRow('授权账号','1 个 Google 连接'),cloudInfoRow('默认空间',data.folder_name),cloudInfoRow('可用共享空间',(data.shared_drives||[]).length+' 个'));
+        const spaces=element('div','cloud-account-spaces');spaces.append(element('span','','个人空间与共享空间统一从“浏览文件”进入'));spacesResult.append(spaces);
         if(data.next_page_token)spacesResult.append(element('p','muted','已读取前 100 个共享盘。'));
     }else{spacesResult.append(element('p',cloudSpaces.error?'cloud-inline-error':'muted',cloudSpaces.error||'正在读取个人盘与共享盘…'));}
     filterCloudAccounts();
@@ -105,11 +99,12 @@ byId('drive-browser-search').querySelector('button').append(icon('search'));byId
 const cloudFileDialog=addWorkspaceDialog('cloud-file-dialog','cloud-file-dialog',`<div class="dialog-header"><h2>文件详情</h2><button type="button" class="icon-button" aria-label="关闭文件详情">×</button></div><dl id="cloud-file-details" class="dialog-body access-paths"></dl><div class="dialog-footer"><button type="button" class="button primary" id="cloud-file-download">下载到传输目录</button></div>`);
 cloudFileDialog.querySelector('.icon-button').addEventListener('click',()=>cloudFileDialog.close());
 
-function driveRoute(folder='',query=''){const params=new URLSearchParams();if(folder)params.set('folder_id',folder);if(query)params.set('q',query);return '#drive'+(params.size?'?'+params:'');}
-function navigateDrive(folder='',query=''){const route=driveRoute(folder,query);if(location.hash===route)loadPage();else location.hash=route;}
-function clearDriveBrowser(){clearCloudSpaces();driveBrowser.data=null;driveBrowser.access=null;driveBrowser.folder='';driveBrowser.query='';driveBrowser.tokens=[''];driveBrowser.index=0;byId('drive-browser-files').replaceChildren();byId('drive-navigation-list').replaceChildren();cloudFileDialog.close();}
+function driveRoute(folder='',query='',space=driveBrowser.space){const params=new URLSearchParams();if(folder)params.set('folder_id',folder);if(query)params.set('q',query);if(folder&&space&&space!=='default')params.set('space_id',space);return '#drive'+(params.size?'?'+params:'');}
+function navigateDrive(folder='',query='',space=driveBrowser.space){driveBrowser.space=space;const route=driveRoute(folder,query,space);if(location.hash===route)loadPage();else location.hash=route;}
+function clearDriveBrowser(){clearCloudSpaces();driveBrowser.data=null;driveBrowser.access=null;driveBrowser.folder='';driveBrowser.query='';driveBrowser.space='';driveBrowser.tokens=[''];driveBrowser.index=0;cloudSearch.value='';cloudStatus='';cloudType.value='';cloudAccounts.classList.remove('cloud-account-list');byId('drive-browser-files').replaceChildren();byId('drive-navigation-list').replaceChildren();cloudFileDialog.close();}
 function prepareDriveBrowser(route){
     const folder=route.get('folder_id')||'',query=route.get('q')||'';
+    if(!folder)driveBrowser.space='default';else if(route.has('space_id'))driveBrowser.space=route.get('space_id');else if(cloudSpaces.data?.shared_drives?.some(s=>s.id===folder))driveBrowser.space=folder;
     if(folder!==driveBrowser.folder||query!==driveBrowser.query){cloudFileDialog.close();driveBrowser.data=null;driveBrowser.folder=folder;driveBrowser.query=query;driveBrowser.tokens=[''];driveBrowser.index=0;}
     byId('drive-browser-query').value=query;byId('breadcrumb-section').textContent='云盘管理';
     if(!driveBrowser.data){byId('drive-browser-files').replaceChildren(element('p','drive-feedback','正在读取文件夹…'));byId('drive-breadcrumbs').replaceChildren();byId('drive-folder-title').textContent='Google Drive';byId('drive-folder-subtitle').textContent='正在读取云端目录';}
@@ -124,7 +119,7 @@ async function loadDriveBrowser(config,options,version){
     try{
         const data=await request('/api/v1/admin/drive/files?'+params,options);
         if(currentUser!==identity||version!==loadingVersion||page!=='drive')return;
-        driveBrowser.data=data;renderDriveFolder();void readCloudSpaces(config);
+        driveBrowser.data=data;driveBrowser.space=data.space_kind==='shared_drive'?(data.folder.driveId||data.breadcrumbs?.[0]?.id):'default';if(driveBrowser.space===cloudSpaces.data?.folder_id)driveBrowser.space='default';renderDriveFolder();void readCloudSpaces(config);
     }catch(error){
         if(error.name==='AbortError'||currentUser!==identity||version!==loadingVersion||page!=='drive')return;
         if(error.status===401||error.status===403)throw error;
@@ -136,10 +131,10 @@ function renderDriveNavigation(){
     const target=byId('drive-navigation-list');target.replaceChildren();
     const data=cloudSpaces.data,root=data?.folder_id||'',current=driveBrowser.data?.folder;
     const heading=element('p','drive-navigation-label','Google Drive');target.append(heading);
-    const inDefault=!current||driveBrowser.data?.breadcrumbs?.some(crumb=>crumb.id===root)||!current.driveId;
-    const add=(id,name,kind,personal=false)=>{const button=workspaceButton('','',()=>navigateDrive(personal?'':id),'drive-navigation-item');button.append(storageProviderImage('google_drive'),element('span','',name),element('small','',kind));const active=personal?inDefault:!inDefault&&(current?.driveId===id||current?.id===id);button.setAttribute('aria-current',String(active));target.append(button);};
+    const inDefault=driveBrowser.space==='default'||driveBrowser.space===root;
+    const add=(id,name,kind,personal=false)=>{const button=workspaceButton('','',()=>navigateDrive(personal?'':id,'',personal?'default':id),'drive-navigation-item');button.append(storageProviderImage('google_drive'),element('span','',name),element('small','',kind));const active=personal?inDefault:!inDefault&&driveBrowser.space===id;button.setAttribute('aria-current',String(active));target.append(button);};
     add(root,data?.folder_name||'默认云盘目录',cloudSpaceNames[data?.space_kind]||'已保存连接',true);
-    if(data?.shared_drives?.length){target.append(element('p','drive-navigation-label','共享云端硬盘'));for(const shared of data.shared_drives)add(shared.id,shared.name,'共享盘');}
+    if(data?.shared_drives?.length){target.append(element('p','drive-navigation-label','共享云端硬盘'));for(const shared of data.shared_drives)if(shared.id!==root)add(shared.id,shared.name,'共享盘');}
     if(cloudSpaces.error)target.append(element('p','drive-navigation-note',cloudSpaces.error));
 }
 function renderDrivePagination(){

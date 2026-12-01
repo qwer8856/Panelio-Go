@@ -166,13 +166,6 @@ function renderTrend(target, metric) {
     document.querySelectorAll('[data-metric]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.metric === chartMetric)));
 }
 
-function renderReports() {
-    byId('report-range').value = rangeName;
-    renderTrend('report-chart','bytes');
-    byId('report-hot').replaceChildren(...popularityRows(dashboardData.hot));
-    byId('report-clients').replaceChildren(...popularityRows(dashboardData.clients));
-}
-
 function renderNodes() {
     byId('node-list').replaceChildren(...dashboardData.nodes.map(node => {
         const card = element('article','node-card');
@@ -452,7 +445,6 @@ document.querySelectorAll('[data-popularity]').forEach(button => button.addEvent
     if (dashboardData) renderPopularity();
 }));
 byId('routine-toggle').addEventListener('click',() => { showRoutine = !showRoutine; loadPage(); });
-byId('report-range').addEventListener('change',() => { rangeName = byId('report-range').value; loadPage(); });
 function applyEventFilters() {
     if (!byId('event-filter-form').reportValidity()) return;
     const params = new URLSearchParams();
