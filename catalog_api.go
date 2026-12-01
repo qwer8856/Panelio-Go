@@ -284,6 +284,12 @@ func (api *mediaAPI) catalogItems(w http.ResponseWriter, r *http.Request, user m
 		return
 	}
 	query, state := r.URL.Query().Get("q"), r.URL.Query().Get("state")
+	mediaType, sortName := r.URL.Query().Get("media_type"), r.URL.Query().Get("sort")
+	order := map[string]string{"": "i.id", "updated": "i.modified_at DESC,i.id DESC", "added": "i.id DESC", "title": "coalesce(c.title,i.title),i.id"}[sortName]
+	if order == "" || !map[string]bool{"": true, "movie": true, "tv": true}[mediaType] {
+		writeError(w, 400, "invalid_catalog_filter")
+		return
+	}
 	sourceID, valid := optionalPositiveID(r.URL.Query().Get("source_id"))
 	directory := r.URL.Query().Get("directory")
 	hasDirectory := r.URL.Query().Has("directory")
@@ -298,27 +304,31 @@ func (api *mediaAPI) catalogItems(w http.ResponseWriter, r *http.Request, user m
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
 	rows, err := api.db.Query(ctx, `SELECT i.id,i.title,i.size_bytes,i.modified_at,i.storage_kind,i.remote_file_id,i.remote_path,i.duration_ms,i.metadata_state,i.metadata_revision,i.metadata_locked,
-        m.media_type,CASE WHEN m.provider='tmdb' THEN m.tmdb_id END AS tmdb_id,m.provider AS metadata_provider,m.tmdb_id AS provider_id,m.season,m.episode,c.title AS matched_title,c.data->>'poster_path' AS poster_path,
+        m.media_type,CASE WHEN m.provider='tmdb' THEN m.tmdb_id END AS tmdb_id,m.provider AS metadata_provider,m.tmdb_id AS provider_id,m.season,m.episode,c.title AS matched_title,c.data->>'poster_path' AS poster_path,count(*) OVER() AS total_count,
         (SELECT coalesce(jsonb_agg(jsonb_build_object('library_id',ls.library_id,'source_id',ls.id,'source_name',ls.name,'path',le.source_path,'directory',le.directory_path) ORDER BY ls.id),'[]')
           FROM panelio_media.source_entries le JOIN panelio_media.sources ls ON ls.server_id=le.server_id AND ls.id=le.source_id
           JOIN panelio_media.libraries ll ON ll.server_id=ls.server_id AND ll.id=ls.library_id
           WHERE le.server_id=i.server_id AND le.item_id=i.id AND ls.enabled AND ll.enabled) AS locations
         FROM panelio_media.items i LEFT JOIN panelio_media.item_metadata m ON m.server_id=i.server_id AND m.item_id=i.id
         LEFT JOIN panelio_media.metadata_cache c ON c.server_id=m.server_id AND c.provider=m.provider AND c.media_type=m.media_type AND c.tmdb_id=m.tmdb_id AND c.language=m.language
-        WHERE i.server_id=$1 AND i.available AND ($2='' OR strpos(lower(i.title),lower($2))>0) AND ($3='' OR i.metadata_state=$3)
+        WHERE i.server_id=$1 AND i.available AND ($2='' OR strpos(lower(i.title),lower($2))>0 OR strpos(lower(c.title),lower($2))>0) AND ($3='' OR i.metadata_state=$3) AND ($10::text='' OR m.media_type=$10)
         AND ($4=0 OR EXISTS(SELECT 1 FROM panelio_media.source_entries e JOIN panelio_media.sources s
           ON s.server_id=e.server_id AND s.id=e.source_id JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id
           WHERE e.server_id=i.server_id AND e.item_id=i.id AND s.library_id=$4 AND s.enabled AND l.enabled))
         AND ($7=0 OR EXISTS(SELECT 1 FROM panelio_media.source_entries fe JOIN panelio_media.sources fs ON fs.server_id=fe.server_id AND fs.id=fe.source_id
             JOIN panelio_media.libraries fl ON fl.server_id=fs.server_id AND fl.id=fs.library_id
             WHERE fe.server_id=i.server_id AND fe.item_id=i.id AND fe.source_id=$7 AND fs.enabled AND fl.enabled AND ($4=0 OR fs.library_id=$4) AND (NOT $8 OR fe.directory_path=$9)))
-        ORDER BY i.id LIMIT $5 OFFSET $6`, api.serverID, query, state, libraryID, limit, offset, sourceID, hasDirectory, directory)
+        ORDER BY `+order+` LIMIT $5 OFFSET $6`, api.serverID, query, state, libraryID, limit, offset, sourceID, hasDirectory, directory, mediaType)
 	if catalogError(w, err) {
 		return
 	}
 	items, err := pgx.CollectRows(rows, pgx.RowToMap)
 	if !catalogError(w, err) {
-		writeJSON(w, 200, map[string]any{"items": items, "limit": limit, "offset": offset})
+		var total any = int64(0)
+		if len(items) > 0 {
+			total = items[0]["total_count"]
+		}
+		writeJSON(w, 200, map[string]any{"items": items, "total": total, "limit": limit, "offset": offset})
 	}
 }
 

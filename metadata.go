@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -22,6 +24,7 @@ import (
 )
 
 const metadataLanguage = "zh-CN"
+const officialTMDBAPI = "https://api.themoviedb.org/3"
 
 type tmdbClient struct {
 	token, baseURL string
@@ -32,7 +35,15 @@ type tmdbClient struct {
 }
 
 func newTMDBClient(token string) *tmdbClient {
-	return &tmdbClient{token: token, baseURL: "https://api.themoviedb.org/3", http: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	token = normalizeTMDBCredential(token)
+	return &tmdbClient{token: token, baseURL: officialTMDBAPI, http: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+func normalizeTMDBCredential(token string) string {
+	token = strings.TrimSpace(token)
+	if strings.HasPrefix(strings.ToLower(token), "bearer ") {
+		token = strings.TrimSpace(token[7:])
+	}
+	return token
 }
 func (c *tmdbClient) get(ctx context.Context, endpoint string, query url.Values, out any) error {
 	if c == nil || c.token == "" {
@@ -59,14 +70,34 @@ func (c *tmdbClient) get(ctx context.Context, endpoint string, query url.Values,
 		query = url.Values{}
 	}
 	query.Set("language", metadataLanguage)
+	apiKey := regexp.MustCompile(`^[a-fA-F0-9]{32}$`).MatchString(c.token)
+	if apiKey {
+		query.Set("api_key", c.token)
+	}
 	request, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+endpoint+"?"+query.Encode(), nil)
 	if err != nil {
 		return &providerError{Code: "tmdb_request_failed"}
 	}
-	request.Header.Set("Authorization", "Bearer "+c.token)
+	if !apiKey {
+		request.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	request.Header.Set("Accept", "application/json")
 	response, err := c.http.Do(request)
 	if err != nil {
+		var dns *net.DNSError
+		if errors.As(err, &dns) {
+			return &providerError{Code: "tmdb_dns_failed"}
+		}
+		var timeout net.Error
+		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
+			return &providerError{Code: "tmdb_timeout"}
+		}
+		var certificate x509.UnknownAuthorityError
+		var host x509.HostnameError
+		var invalid x509.CertificateInvalidError
+		if errors.As(err, &certificate) || errors.As(err, &host) || errors.As(err, &invalid) {
+			return &providerError{Code: "tmdb_tls_failed"}
+		}
 		return &providerError{Code: "tmdb_connection_failed"}
 	}
 	defer response.Body.Close()

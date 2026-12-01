@@ -23,7 +23,7 @@ Object.assign(errorMessages, {
 });
 function modulePageURL(name) {
     return ({settings:'/api/v1/admin/settings/system',control:'/api/v1/admin/settings/access',
-        organization:'/api/v1/admin/organization',
+        organization:'/api/v1/admin/organization?'+new URLSearchParams({library_id:byId('organizer-library')?.value||''}),
         files:'/api/v1/admin/files?'+new URLSearchParams({limit:pageSize,offset:moduleOffset,...fileFilters}),
         subtitles:'/api/v1/admin/subtitles?'+new URLSearchParams({limit:pageSize,offset:moduleOffset}),
         logs:'/api/v1/admin/logs?'+new URLSearchParams({limit:pageSize,offset:moduleOffset,...logFilters})})[name] || '';
@@ -105,7 +105,7 @@ function renderModulePage(data,access,view=page) {
         }
         return;
     }
-    if(page==='organization') {
+    if(page==='organization') {organizerReportData=data;
         byId('organization-duplicates').replaceChildren(...data.duplicates.map(group=>{
             const row=element('article','catalog-job');row.append(element('strong','',group.title+' · '+group.copies+' 个版本'));
             for(const file of group.files)row.append(element('p','muted','#'+file.id+' · '+file.path+' · '+formatBytes(file.size_bytes)));
@@ -136,9 +136,11 @@ function renderModulePage(data,access,view=page) {
 }
 function providerForm(provider,status) {
     const form=byId(provider+'-form');form.replaceChildren();
-    moduleField(form,'enabled','启用连接',status.configured,'checkbox');
-    moduleField(form,'token',({tmdb:'TMDB 读取访问令牌',tvdb:'TVDB API Key',douban:'豆瓣兼容接口 Token（可选）'})[provider]||'Bot Token','','password',status.has_token?'已保存，留空保留':'尚未配置');
-    if(['tmdb','tvdb','douban'].includes(provider))moduleField(form,'api_url','HTTPS API 地址',status.api_url||'','url');
+    form.classList.toggle('metadata-provider-form',['tmdb','tvdb','douban'].includes(provider));
+    moduleField(form,'enabled','启用连接',status.enabled??status.configured,'checkbox').closest('label').classList.add('provider-enabled-switch');
+    const secret=moduleField(form,'token',({tmdb:'TMDB API Key / API Read Access Token',tvdb:'TVDB API Key',douban:'豆瓣兼容接口 Token（可选）'})[provider]||'Bot Token','','password',status.has_token?'已保存，留空保留':'尚未配置');
+    if(provider==='tmdb'){const label=element('label','','密钥来源'),select=element('select');select.name='key_source';select.append(new Option('使用部署默认密钥','default'),new Option('使用自定义密钥','custom'));select.value=status.using_default_token===false?'custom':'default';label.append(select);form.prepend(label);const update=()=>{secret.closest('label').hidden=select.value==='default';};select.addEventListener('change',()=>{moduleDirty=true;update();});update();const hint=element('p','metadata-default-state',status.default_token_available?'部署默认密钥已配置，用户无需重复填写。':'部署默认密钥尚未配置，请在 .env 设置 PANELIO_MEDIA_TMDB_TOKEN 后重建容器。');form.append(hint);}
+    if(['tmdb','tvdb','douban'].includes(provider)){const address=moduleField(form,'api_url',provider==='tmdb'?'官方 API 地址':'HTTPS API 地址',provider==='tmdb'?'https://api.themoviedb.org/3':status.api_url||'','url');if(provider==='tmdb')address.readOnly=true;}
     if(provider==='tvdb')moduleField(form,'pin','订阅 PIN（按 TVDB 授权要求填写）','','password',status.has_pin?'已保存，留空保留':'可选');
     if(provider==='telegram'){
         moduleField(form,'secret','Webhook Secret','','password',status.has_secret?'已保存，留空保留':'至少 16 位字母、数字、下划线或连字符');
@@ -147,6 +149,7 @@ function providerForm(provider,status) {
     const checks=[['测试已保存配置',()=>checkModuleProvider(provider)]];
     if(provider==='telegram')checks.push(['注册 Webhook',()=>{if(moduleDirty){notify('请先保存配置，再注册 Webhook');return;}confirmTelegramWebhook();}]);
     moduleActions(form,event=>saveProviderForm(event,provider),checks);
+    if(['tmdb','tvdb','douban'].includes(provider)){const result=element('p','provider-test-result');result.id=provider+'-test-result';result.setAttribute('role','status');form.append(result);}
     if(!moduleState.access.encryption_available)form.append(element('p','error-message module-message','部署环境尚未配置传输加密密钥，启用前需配置 PANELIO_MEDIA_TRANSFER_KEY。'));
 }
 function splitModuleLines(value){return String(value||'').split(/[\r\n,]+/).map(value=>value.trim()).filter(Boolean);}
@@ -172,6 +175,7 @@ function saveProviderForm(event,provider){
     event.preventDefault();if(!moduleState)return;
     const form=event.currentTarget,values=Object.fromEntries(new FormData(form));
     const body={revision:moduleState.access.revision,enabled:form.elements.enabled.checked,token:values.token};
+    if(provider==='tmdb')body.use_default_token=values.key_source==='default';
     if(['tmdb','tvdb','douban'].includes(provider))body.api_url=values.api_url;
     if(provider==='tvdb')body.pin=values.pin;
     if(provider==='telegram'){body.secret=values.secret;body.chat_ids=splitModuleLines(values.chat_ids);}
@@ -180,7 +184,8 @@ function saveProviderForm(event,provider){
 async function checkModuleProvider(provider){
     if(moduleBusy||!currentUser)return;if(moduleDirty){notify('请先保存配置，再测试已保存连接');return;}
     const identity=currentUser,epoch=++moduleEpoch,currentPage=page;moduleBusy=true;
-    try{const result=await request('/api/v1/admin/storage/access/'+provider+'/check',{method:'POST'});if(identity===currentUser&&epoch===moduleEpoch&&page===currentPage)notify(result.connected?'连接正常'+(result.bot_name?' · @'+result.bot_name:''):result.configured?'连接未通过，请检查凭据和网络':'尚未配置');}
+    const target=byId(provider+'-test-result');if(target){target.className='provider-test-result';target.textContent='正在测试已保存的配置…';}
+    try{const result=await request('/api/v1/admin/storage/access/'+provider+'/check',{method:'POST'});if(identity===currentUser&&epoch===moduleEpoch&&page===currentPage){const message=result.connected?'连接正常'+(result.bot_name?' · @'+result.bot_name:''):!result.configured?'没有可用密钥，请配置部署默认值或自定义密钥':({tmdb_dns_failed:'无法解析 TMDB 官方域名，请检查服务器 DNS',tmdb_timeout:'连接 TMDB 超时，请检查服务器网络或代理',tmdb_tls_failed:'TMDB HTTPS 证书校验失败',tmdb_access_denied:'TMDB 拒绝认证，请核对 API Key 或 API Read Access Token',tmdb_not_found:'TMDB API 路径不存在，请使用官方 /3 地址',tmdb_rate_limited:'TMDB 正在限流，请稍后重试',tmdb_connection_failed:'无法连接 TMDB，请检查服务器到官方 API 的网络',tmdb_invalid_response:'TMDB 返回的数据无效',tmdb_response_failed:'TMDB 服务返回异常状态'})[result.error]||'连接未通过，请检查凭据和网络';if(target){target.className='provider-test-result '+(result.connected?'success':'error-message');target.textContent=message;}else notify(message);}}
     catch(error){if(identity===currentUser&&epoch===moduleEpoch)notify(error.message);}
     finally{if(epoch===moduleEpoch)moduleBusy=false;}
 }
@@ -214,9 +219,12 @@ byId('subtitle-form').addEventListener('submit',async event=>{
 byId('subtitle-dialog').addEventListener('close',()=>{subtitleVersion++;subtitleBusy=false;byId('subtitle-save').disabled=false;});
 
 function renderMetadataSettings(access){
- const panel=byId('tmdb-form').closest('article');panel.querySelector('h2').textContent='媒体刮削来源';let extra=byId('metadata-extra-settings');if(!extra){extra=element('div','card-body');extra.id='metadata-extra-settings';panel.append(extra);}extra.replaceChildren();
- for(const [key,name]of [['tvdb','TVDB'],['douban','豆瓣']]){const section=element('section');section.append(element('h3','',name));const form=element('form','access-form');form.id=key+'-form';section.append(form);extra.append(section);providerForm(key,access[key]||{});}
- const form=element('form','access-form');form.append(element('h3','','默认刮削来源与优先顺序'));form.append(metadataProviderChoices(access.scraping?.data?.providers||['tmdb'],true));
+ const panel=byId('tmdb-form').closest('article');panel.classList.add('metadata-settings-panel');panel.querySelector('h2').textContent='媒体刮削来源';let tabs=byId('metadata-provider-tabs');if(!tabs){tabs=element('div','metadata-provider-tabs');tabs.id='metadata-provider-tabs';panel.querySelector('.card-header').after(tabs);}tabs.replaceChildren();
+ let extra=byId('metadata-extra-settings');if(!extra){extra=element('div','metadata-settings-extra');extra.id='metadata-extra-settings';panel.append(extra);}extra.replaceChildren();
+ const selectProvider=key=>{for(const name of ['tmdb','tvdb','douban','nfo']){byId(name==='tmdb'?'tmdb-form':'metadata-'+name+'-section').hidden=key!==name;}for(const button of tabs.children)button.setAttribute('aria-selected',String(button.dataset.provider===key));};
+ for(const [key,name]of [['tmdb','TMDB'],['tvdb','TVDB'],['douban','豆瓣'],['nfo','本地 NFO']]){const button=workspaceButton(name,'',()=>selectProvider(key),'');button.dataset.provider=key;button.setAttribute('role','tab');tabs.append(button);if(key!=='tmdb'){const section=element('section','metadata-provider-section');section.id='metadata-'+key+'-section';section.append(element('h3','',name));if(key==='nfo'){section.append(element('p','muted','读取本地媒体同名 NFO 或目录中的 movie.nfo，无需 API 地址和密钥。'));}else{const provider=element('form','access-form');provider.id=key+'-form';section.append(provider);extra.append(section);providerForm(key,access[key]||{});continue;}extra.append(section);}}
+ tabs.setAttribute('role','tablist');selectProvider('tmdb');
+ const form=element('form','access-form metadata-policy-form');form.append(element('h3','','默认来源与刮削并发'));form.append(metadataProviderChoices(access.scraping?.data?.providers||['tmdb'],true));
  const concurrency=moduleField(form,'concurrency','刮削并发数（1–20）',access.scraping?.data?.concurrency||1,'number');concurrency.min='1';concurrency.max='20';concurrency.step='1';concurrency.required=true;
  form.append(element('p','muted','仅勾选一个为单源；勾选多个按从上至下顺序回退。NFO 读取本地媒体同名文件或电影目录的 movie.nfo；豆瓣需要自备兼容接口。'));
  form.append(element('p','muted','默认并发为 1；新任务可单独调整。多个任务共享同服并发槽，网络来源仍遵守请求节流与限流冷却。'));

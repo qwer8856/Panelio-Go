@@ -16,9 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const maxDriveCatalogFiles = 10000
-const maxDriveCatalogFolders = 500
-
 type driveCatalogEntry struct {
 	ID, Name, RelativePath, MD5 string
 	Size                        int64
@@ -45,6 +42,12 @@ func driveMediaType(name string) bool {
 }
 
 func collectDriveCatalog(ctx context.Context, drive *driveClient, root string) ([]driveCatalogEntry, error) {
+	entries := []driveCatalogEntry{}
+	err := walkDriveCatalog(ctx, drive, root, func(entry driveCatalogEntry) error { entries = append(entries, entry); return nil })
+	return entries, err
+}
+
+func walkDriveCatalog(ctx context.Context, drive *driveClient, root string, emit func(driveCatalogEntry) error) error {
 	if root == "" {
 		root = drive.folderID
 	}
@@ -52,78 +55,73 @@ func collectDriveCatalog(ctx context.Context, drive *driveClient, root string) (
 		root = "root"
 	}
 	if root != "root" && !googleFileIDPattern.MatchString(root) {
-		return nil, errors.New("invalid Google Drive library folder")
+		return scanFailure("source_directory_invalid", "read_root", root, nil)
 	}
 	rootInfo, err := drive.folderInfo(ctx, root)
 	if err != nil {
-		return nil, err
+		return scanFailure("", "read_root", root, err)
 	}
 	root = rootInfo.ID
 	type folder struct {
 		id, display string
-		depth       int
 	}
-	queue := []folder{{id: root, depth: 0}}
+	queue := []folder{{id: root}}
 	visited := map[string]bool{root: true}
-	entries := make([]driveCatalogEntry, 0, 1024)
 	for len(queue) > 0 {
+		if err := ctx.Err(); err != nil {
+			return scanFailure("", "read_directory", queue[0].id, err)
+		}
 		current := queue[0]
+		queue[0] = folder{}
 		queue = queue[1:]
 		token := ""
 		tokens := map[string]bool{}
 		for {
 			files, next, err := drive.listFilesInSpace(ctx, current.id, rootInfo.DriveID, "", token)
 			if err != nil {
-				return nil, err
+				return scanFailure("", "read_directory", current.id, err)
 			}
 			for _, file := range files {
 				if file.MimeType == "application/vnd.google-apps.folder" {
-					if current.depth >= 32 || len(visited) >= maxDriveCatalogFolders {
-						return nil, errors.New("Google Drive folder traversal limit reached")
-					}
 					if !visited[file.ID] {
 						visited[file.ID] = true
-						queue = append(queue, folder{file.ID, path.Join(current.display, safeDriveSegment(file.Name)), current.depth + 1})
+						queue = append(queue, folder{file.ID, path.Join(current.display, safeDriveSegment(file.Name))})
 					}
 					continue
 				}
 				if !driveMediaType(file.Name) {
 					continue
 				}
-				if len(entries) >= maxDriveCatalogFiles {
-					return nil, errors.New("Google Drive library exceeds the 10000 file scan limit")
-				}
 				modified := time.Now().UTC()
 				if ns := driveModifiedNS(file); ns > 0 {
 					modified = time.Unix(0, ns).UTC()
 				}
-				entries = append(entries, driveCatalogEntry{ID: file.ID, Name: strings.TrimSuffix(path.Base(file.Name), path.Ext(file.Name)), RelativePath: path.Join(current.display, safeDriveSegment(file.Name)), MD5: strings.ToLower(file.MD5), Size: file.Size, Modified: modified})
+				if err := emit(driveCatalogEntry{ID: file.ID, Name: strings.TrimSuffix(path.Base(file.Name), path.Ext(file.Name)), RelativePath: path.Join(current.display, safeDriveSegment(file.Name)), MD5: strings.ToLower(file.MD5), Size: file.Size, Modified: modified}); err != nil {
+					return scanFailure("", "stage_files", current.id, err)
+				}
 			}
 			if next == "" {
 				break
 			}
 			if tokens[next] {
-				return nil, errors.New("Google Drive repeated a pagination token")
+				return scanFailure("drive_pagination_loop", "read_directory", current.id, nil)
 			}
 			tokens[next] = true
 			token = next
 		}
 	}
-	return entries, nil
+	return nil
 }
 
 func scanDriveSource(ctx context.Context, tx pgx.Tx, serverID, sourceID int64, drive *driveClient) (scanResult, error) {
 	var result scanResult
+	var err error
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", -serverID); err != nil {
 		return result, err
 	}
 	var root string
 	if err := tx.QueryRow(ctx, `SELECT s.root_path FROM panelio_media.sources s JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id
 	 WHERE s.server_id=$1 AND s.id=$2 AND s.enabled AND l.enabled AND s.kind='google_drive' FOR UPDATE OF s,l`, serverID, sourceID).Scan(&root); err != nil {
-		return result, err
-	}
-	entries, err := collectDriveCatalog(ctx, drive, root)
-	if err != nil {
 		return result, err
 	}
 	if _, err = tx.Exec(ctx, `CREATE TEMP TABLE IF NOT EXISTS drive_catalog_stage(file_id text PRIMARY KEY,title text NOT NULL,path text NOT NULL,size_bytes bigint NOT NULL,modified_at timestamptz NOT NULL,md5 text NOT NULL) ON COMMIT DROP; TRUNCATE drive_catalog_stage`); err != nil {
@@ -138,20 +136,21 @@ func scanDriveSource(ctx context.Context, tx pgx.Tx, serverID, sourceID int64, d
 		batch = &pgx.Batch{}
 		return err
 	}
-	for _, entry := range entries {
-		batch.Queue(`INSERT INTO drive_catalog_stage VALUES($1,$2,$3,$4,$5,$6)`, entry.ID, entry.Name, entry.RelativePath, entry.Size, entry.Modified, entry.MD5)
-		result.Seen++
+	err = walkDriveCatalog(ctx, drive, root, func(entry driveCatalogEntry) error {
+		batch.Queue(`INSERT INTO drive_catalog_stage VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(file_id) DO UPDATE SET title=EXCLUDED.title,path=EXCLUDED.path,size_bytes=EXCLUDED.size_bytes,modified_at=EXCLUDED.modified_at,md5=EXCLUDED.md5`, entry.ID, entry.Name, entry.RelativePath, entry.Size, entry.Modified, entry.MD5)
 		if batch.Len() >= 256 {
-			if err = flush(); err != nil {
-				return result, err
-			}
+			return flush()
 		}
+		return nil
+	})
+	if err != nil {
+		return result, err
 	}
 	if err = flush(); err != nil {
 		return result, err
 	}
-	err = tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE i.id IS NULL),count(*) FILTER(WHERE i.id IS NOT NULL AND (i.title<>s.title OR i.size_bytes<>s.size_bytes OR i.modified_at<>s.modified_at OR i.remote_md5<>s.md5)),count(*) FILTER(WHERE i.id IS NOT NULL AND i.title=s.title AND i.size_bytes=s.size_bytes AND i.modified_at=s.modified_at AND i.remote_md5=s.md5)
-	 FROM drive_catalog_stage s LEFT JOIN panelio_media.items i ON i.server_id=$1 AND i.storage_kind='google_drive' AND i.remote_file_id=s.file_id`, serverID).Scan(&result.Added, &result.Changed, &result.Unchanged)
+	err = tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE i.id IS NULL),count(*) FILTER(WHERE i.id IS NOT NULL AND (i.title<>s.title OR i.size_bytes<>s.size_bytes OR i.modified_at<>s.modified_at OR i.remote_md5<>s.md5)),count(*) FILTER(WHERE i.id IS NOT NULL AND i.title=s.title AND i.size_bytes=s.size_bytes AND i.modified_at=s.modified_at AND i.remote_md5=s.md5)
+	 FROM drive_catalog_stage s LEFT JOIN panelio_media.items i ON i.server_id=$1 AND i.storage_kind='google_drive' AND i.remote_file_id=s.file_id`, serverID).Scan(&result.Seen, &result.Added, &result.Changed, &result.Unchanged)
 	if err != nil {
 		return result, err
 	}

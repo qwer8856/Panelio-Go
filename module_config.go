@@ -306,7 +306,15 @@ func (api *mediaAPI) checkTMDB(w http.ResponseWriter, r *http.Request, user medi
 	defer cancel()
 	var response map[string]any
 	err := client.get(ctx, "/configuration", nil, &response)
-	writeJSON(w, 200, map[string]any{"configured": true, "connected": err == nil})
+	code := ""
+	if err != nil {
+		code = "tmdb_connection_failed"
+		var provider *providerError
+		if errors.As(err, &provider) {
+			code = provider.Code
+		}
+	}
+	writeJSON(w, 200, map[string]any{"configured": true, "connected": err == nil, "error": code, "api_url": client.baseURL})
 }
 func (api *mediaAPI) checkTelegram(w http.ResponseWriter, r *http.Request, user mediaUser) {
 	client := api.integrationSnapshot().telegram

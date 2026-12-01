@@ -12,7 +12,7 @@ function attachLibrarySourcePicker(preferCloud=false){
  const kind=byId('catalog-fields').querySelector('[name=kind]'),input=byId('catalog-fields').querySelector('[name=root_path]');if(!kind||!input)return;
  const summary=element('p','source-selected-path full-width','请选择媒体所在文件夹'),button=workspaceButton('浏览存储目录','folder',()=>openSourcePicker(kind.value,(id,name)=>{if(!input.isConnected)return;input.value=id;summary.textContent='已选目录：'+name;}),'button source-picker-trigger full-width');
  input.closest('label').after(button,summary);
- if(preferCloud&&catalogData.google_drive_configured){kind.value='google_drive';input.value='';}
+ if(preferCloud&&catalogData.google_drive_configured){kind.value='google_drive';input.value='';kind.dispatchEvent(new Event('change'));}
  kind.addEventListener('change',()=>{input.value=kind.value==='local'?'.':'';summary.textContent='请选择媒体所在文件夹';});
 }
 async function openSourcePicker(kind,onSelect){

@@ -161,6 +161,7 @@ function refreshWorkspaceLayouts(){
         const nav=byId('workspace-library-nav');nav.replaceChildren();const selected=byId('media-library').value;
         for(const [id,name,count]of [['','全部媒体',summary?.item_count||0],...catalogData.libraries.map(library=>[String(library.id),library.name,library.item_count])]){const button=workspaceButton('','',()=>{byId('media-library').value=id;byId('media-library').dispatchEvent(new Event('change',{bubbles:true}));},'library-nav-item');button.setAttribute('aria-current',String(selected===id));button.append(icon('disk'),element('span','',name),element('small','',count));nav.append(button);}
     }
-    if(page==='organization')applyOrganizerSearch();
+    if(page==='media'&&typeof renderMediaWorkspace==='function')renderMediaWorkspace();
+    if(page==='organization'&&typeof renderOrganizerWorkspace==='function')renderOrganizerWorkspace();
     if(page==='settings')selectSettingsCategory(settingsCategory);
 }

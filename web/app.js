@@ -369,7 +369,7 @@ async function loadPage() {
     byId('content').setAttribute('aria-busy', 'true');
     try {
         let dataURL = null;
-        if (page === 'media') dataURL = '/api/v1/admin/catalog/items?' + new URLSearchParams({limit:pageSize,offset:offsets.media,q:byId('media-search').value,library_id:byId('media-library').value,state:byId('media-state').value,...(catalogFolder.source?{source_id:catalogFolder.source,directory:catalogFolder.directory}:{})});
+        if (page === 'media') dataURL = '/api/v1/admin/catalog/items?' + new URLSearchParams({limit:pageSize,offset:offsets.media,q:byId('media-search').value,library_id:byId('media-library').value,state:byId('media-state').value,media_type:byId('media-type-filter')?.value||'',sort:byId('media-sort')?.value||'updated',...(catalogFolder.source?{source_id:catalogFolder.source,directory:catalogFolder.directory}:{})});
         if (page === 'scraping') dataURL = '/api/v1/admin/catalog/jobs?' + new URLSearchParams({limit:pageSize,offset:catalogOffset,kind:byId('catalog-job-kind').value,status:byId('catalog-job-status').value});
         if (page === 'strm') dataURL = '/api/v1/admin/strm/exports?limit=' + pageSize + '&offset=' + strmOffset;
         if (page === 'storage') dataURL = '/api/v1/admin/storage/jobs?' + new URLSearchParams({limit:pageSize,offset:storageOffset,kind:byId('storage-kind').value,status:byId('storage-status').value});
@@ -382,7 +382,7 @@ async function loadPage() {
         const results = await Promise.all([
             request('/api/v1/admin/dashboard?range=' + (page === 'users' ? '30d' : rangeName), options),
             dataURL ? request(dataURL,options) : Promise.resolve(null),
-            ['media','scraping','strm','overview'].includes(page) ? request('/api/v1/admin/libraries',options) : Promise.resolve(null),
+            ['media','scraping','strm','overview','organization'].includes(page) ? request('/api/v1/admin/libraries',options) : Promise.resolve(null),
             ['media','scraping','strm'].includes(page) ? request('/api/v1/admin/catalog/summary',options) : Promise.resolve(null),
             ['storage','integrations'].includes(page) ? request('/api/v1/admin/integrations',options) : Promise.resolve(null),
             page === 'storage' ? request('/api/v1/admin/storage/jobs/summary',options) : Promise.resolve(null),
@@ -413,7 +413,7 @@ async function loadPage() {
         if(page!=='settings'&&!(['telegram','control'].includes(page)&&(moduleDirty||moduleBusy)))renderSummary();
         if (results[2]) catalogData = results[2];
         if(results[11])renderUploadService(results[11]);
-        if (page === 'media') { catalogFolderData=results[10];media = results[1].items; renderCatalogMedia(results[3]); }
+        if (page === 'media') { catalogFolderData=results[10];media = results[1].items;catalogMediaTotal=results[1].total??media.length; renderCatalogMedia(results[3]); }
         if (page === 'scraping') renderCatalogJobs(results[1],results[3]);
         if (page === 'strm') renderSTRM(results[1],results[3]);
         if (page === 'storage') renderStorageJobs(results[1],results[4],results[5]);

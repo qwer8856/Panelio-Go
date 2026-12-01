@@ -25,16 +25,21 @@ func (api *mediaAPI) registerMediaToolsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/subtitles/{id}/download", api.protect(false, api.downloadSubtitle))
 }
 func (api *mediaAPI) organizationReport(w http.ResponseWriter, r *http.Request, user mediaUser) {
+	libraryID, valid := optionalPositiveID(r.URL.Query().Get("library_id"))
+	if !valid {
+		writeError(w, 400, "invalid_library")
+		return
+	}
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
 	// Provider and identifier together form the identity; matching IDs across providers are unrelated.
 	rows, err := api.db.Query(ctx, `SELECT m.provider,m.media_type,m.tmdb_id,coalesce(m.season,-1) AS season,coalesce(m.episode,-1) AS episode,
  max(c.title) AS title,count(*) AS copies,sum(i.size_bytes) AS size_bytes,
- jsonb_agg(jsonb_build_object('id',i.id,'path',i.relative_path,'size_bytes',i.size_bytes) ORDER BY i.id) AS files
+ jsonb_agg(jsonb_build_object('id',i.id,'path',CASE WHEN i.storage_kind='google_drive' THEN i.remote_path ELSE i.relative_path END,'storage_kind',i.storage_kind,'size_bytes',i.size_bytes,'modified_at',i.modified_at) ORDER BY i.id) AS files
  FROM panelio_media.item_metadata m JOIN panelio_media.items i ON i.server_id=m.server_id AND i.id=m.item_id
  JOIN panelio_media.metadata_cache c ON c.server_id=m.server_id AND c.provider=m.provider AND c.media_type=m.media_type AND c.tmdb_id=m.tmdb_id AND c.language=m.language
- WHERE m.server_id=$1 AND i.available GROUP BY m.provider,m.media_type,m.tmdb_id,m.season,m.episode HAVING count(*)>1
- ORDER BY count(*) DESC LIMIT 100`, api.serverID)
+ WHERE m.server_id=$1 AND i.available AND ($2::bigint=0 OR EXISTS(SELECT 1 FROM panelio_media.source_entries e JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id WHERE e.server_id=i.server_id AND e.item_id=i.id AND s.library_id=$2 AND s.enabled AND l.enabled)) GROUP BY m.provider,m.media_type,m.tmdb_id,m.season,m.episode HAVING count(*)>1
+ ORDER BY count(*) DESC LIMIT 100`, api.serverID, libraryID)
 	if catalogError(w, err) {
 		return
 	}
@@ -45,8 +50,8 @@ func (api *mediaAPI) organizationReport(w http.ResponseWriter, r *http.Request, 
 	rows, err = api.db.Query(ctx, `SELECT m.provider,m.tmdb_id,m.season,max(c.title) AS title,array_agg(DISTINCT m.episode ORDER BY m.episode) AS episodes
  FROM panelio_media.item_metadata m JOIN panelio_media.items i ON i.server_id=m.server_id AND i.id=m.item_id
  JOIN panelio_media.metadata_cache c ON c.server_id=m.server_id AND c.provider=m.provider AND c.media_type=m.media_type AND c.tmdb_id=m.tmdb_id AND c.language=m.language
- WHERE m.server_id=$1 AND i.available AND m.media_type='tv' AND m.season>0 AND m.episode BETWEEN 1 AND 10000
- GROUP BY m.provider,m.tmdb_id,m.season ORDER BY m.provider,m.tmdb_id,m.season LIMIT 500`, api.serverID)
+ WHERE m.server_id=$1 AND i.available AND m.media_type='tv' AND m.season>0 AND m.episode BETWEEN 1 AND 10000 AND ($2::bigint=0 OR EXISTS(SELECT 1 FROM panelio_media.source_entries e JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id WHERE e.server_id=i.server_id AND e.item_id=i.id AND s.library_id=$2 AND s.enabled AND l.enabled))
+ GROUP BY m.provider,m.tmdb_id,m.season ORDER BY m.provider,m.tmdb_id,m.season LIMIT 500`, api.serverID, libraryID)
 	if catalogError(w, err) {
 		return
 	}

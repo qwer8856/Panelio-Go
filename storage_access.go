@@ -99,7 +99,7 @@ func (api *mediaAPI) publishIntegrationConfig(config integrationConfig, revision
 	if tmdb == nil || config.tmdbToken != previous.config.tmdbToken || config.tmdbURL != previous.config.tmdbURL {
 		tmdb = newTMDBClient(config.tmdbToken)
 		if config.tmdbURL != "" {
-			tmdb.baseURL = config.tmdbURL
+			tmdb.baseURL = normalizeTMDBAPIURL(config.tmdbURL)
 		}
 	}
 	tvdb, douban := previous.tvdb, previous.douban
@@ -199,6 +199,7 @@ func decryptIntegrationConfig(master, ciphertext []byte, identity string) ([]byt
 func loadRuntimeIntegrationConfig(ctx context.Context, db interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, serverID int64, config integrationConfig) (integrationConfig, error) {
+	defaultTMDBToken := config.tmdbToken
 	queryCtx, cancel := databaseContext(ctx)
 	defer cancel()
 	rows, err := db.Query(queryCtx, `SELECT provider,enabled,encrypted_config FROM panelio_media.runtime_integrations WHERE server_id=$1`, serverID)
@@ -252,12 +253,18 @@ func loadRuntimeIntegrationConfig(ctx context.Context, db interface {
 			}
 		case "tmdb":
 			config.tmdbToken, config.tmdbURL = "", ""
+			config.tmdbFromDefault = false
 			if enabled {
 				var saved tmdbAccessConfig
 				if json.Unmarshal(plain, &saved) != nil {
 					return config, errors.New("saved TMDB configuration is invalid")
 				}
 				config.tmdbToken, config.tmdbURL = saved.Token, saved.APIURL
+				if config.tmdbToken == "" {
+					config.tmdbToken = defaultTMDBToken
+					config.tmdbFromDefault = true
+				}
+				config.tmdbURL = normalizeTMDBAPIURL(config.tmdbURL)
 			}
 		case "tvdb", "douban":
 			var saved metadataAccessConfig
@@ -303,6 +310,7 @@ func (api *mediaAPI) storageAccessStatus(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	overrides := map[string]bool{}
+	enabledProviders := map[string]bool{}
 	for rows.Next() {
 		var provider string
 		var enabled bool
@@ -312,6 +320,7 @@ func (api *mediaAPI) storageAccessStatus(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		overrides[provider] = true
+		enabledProviders[provider] = enabled
 	}
 	if err = rows.Err(); err != nil {
 		rows.Close()
@@ -320,6 +329,14 @@ func (api *mediaAPI) storageAccessStatus(w http.ResponseWriter, r *http.Request,
 	}
 	rows.Close()
 	config := runtime.config
+	tmdbEnabled := config.tmdbToken != ""
+	if overrides["tmdb"] {
+		tmdbEnabled = enabledProviders["tmdb"]
+	}
+	defaultTokenAvailable := false
+	if api.integrationDefaults != nil {
+		defaultTokenAvailable = api.integrationDefaults.tmdbToken != ""
+	}
 	scraping, scrapeRevision, err := api.scrapingConfig(ctx)
 	if catalogError(w, err) {
 		return
@@ -344,7 +361,7 @@ func (api *mediaAPI) storageAccessStatus(w http.ResponseWriter, r *http.Request,
 			"completed_root": config.qbRoot, "database_override": overrides["qbittorrent"],
 		},
 		"telegram": map[string]any{"configured": runtime.telegram != nil && runtime.telegram.enabled(), "has_token": config.telegramToken != "", "has_secret": config.telegramWebhookSecret != "", "chat_ids": config.telegramChats, "database_override": overrides["telegram"]},
-		"tmdb":     map[string]any{"configured": runtime.tmdb != nil && runtime.tmdb.token != "", "has_token": config.tmdbToken != "", "api_url": metadataEndpoint(config.tmdbURL, "https://api.themoviedb.org/3"), "database_override": overrides["tmdb"]},
+		"tmdb":     map[string]any{"configured": runtime.tmdb != nil && runtime.tmdb.token != "", "enabled": tmdbEnabled, "has_token": config.tmdbToken != "", "api_url": metadataEndpoint(normalizeTMDBAPIURL(config.tmdbURL), officialTMDBAPI), "database_override": overrides["tmdb"], "using_default_token": !overrides["tmdb"] || config.tmdbFromDefault, "default_token_available": defaultTokenAvailable},
 		"tvdb":     map[string]any{"configured": config.tvdbKey != "", "has_token": config.tvdbKey != "", "has_pin": config.tvdbPIN != "", "api_url": metadataEndpoint(config.tvdbURL, "https://api4.thetvdb.com/v4")},
 		"douban":   map[string]any{"configured": config.doubanURL != "", "has_token": config.doubanToken != "", "api_url": config.doubanURL},
 	})
@@ -357,20 +374,21 @@ func (api *mediaAPI) saveStorageAccess(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	var input struct {
-		Revision     *int64   `json:"revision"`
-		Enabled      *bool    `json:"enabled"`
-		ClientID     string   `json:"client_id"`
-		ClientSecret string   `json:"client_secret"`
-		RefreshToken string   `json:"refresh_token"`
-		FolderID     *string  `json:"folder_id"`
-		URL          string   `json:"url"`
-		Username     string   `json:"username"`
-		Password     string   `json:"password"`
-		Token        string   `json:"token"`
-		APIURL       *string  `json:"api_url"`
-		PIN          string   `json:"pin"`
-		Secret       string   `json:"secret"`
-		ChatIDs      []string `json:"chat_ids"`
+		Revision        *int64   `json:"revision"`
+		Enabled         *bool    `json:"enabled"`
+		ClientID        string   `json:"client_id"`
+		ClientSecret    string   `json:"client_secret"`
+		RefreshToken    string   `json:"refresh_token"`
+		FolderID        *string  `json:"folder_id"`
+		URL             string   `json:"url"`
+		Username        string   `json:"username"`
+		Password        string   `json:"password"`
+		Token           string   `json:"token"`
+		UseDefaultToken *bool    `json:"use_default_token"`
+		APIURL          *string  `json:"api_url"`
+		PIN             string   `json:"pin"`
+		Secret          string   `json:"secret"`
+		ChatIDs         []string `json:"chat_ids"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
@@ -455,11 +473,24 @@ func (api *mediaAPI) saveStorageAccess(w http.ResponseWriter, r *http.Request, u
 			if input.Token != "" {
 				config.tmdbToken = strings.TrimSpace(input.Token)
 			}
-			if len(config.tmdbToken) < 16 || len(config.tmdbToken) > 2048 || strings.ContainsAny(config.tmdbToken, " \r\n\t") {
+			useDefault := input.UseDefaultToken != nil && *input.UseDefaultToken
+			if useDefault {
+				config.tmdbToken = ""
+				if api.integrationDefaults != nil {
+					config.tmdbToken = api.integrationDefaults.tmdbToken
+				}
+			}
+			config.tmdbToken = normalizeTMDBCredential(config.tmdbToken)
+			if (!useDefault && len(config.tmdbToken) < 16) || len(config.tmdbToken) > 2048 || strings.ContainsAny(config.tmdbToken, " \r\n\t") {
 				writeError(w, 400, "invalid_storage_provider_config")
 				return
 			}
-			payload, _ = json.Marshal(tmdbAccessConfig{Token: config.tmdbToken, APIURL: config.tmdbURL})
+			storedToken := config.tmdbToken
+			if useDefault {
+				storedToken = ""
+			}
+			config.tmdbURL = normalizeTMDBAPIURL(config.tmdbURL)
+			payload, _ = json.Marshal(tmdbAccessConfig{Token: storedToken, APIURL: config.tmdbURL})
 		} else {
 			config.tmdbToken = ""
 		}

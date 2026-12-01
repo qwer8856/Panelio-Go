@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -97,7 +98,11 @@ func (api *mediaAPI) runOneCatalogJob(parent context.Context) error {
 	if err != nil || job == nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
+	ctx, cancel := context.WithCancel(parent)
+	if job.Kind == "scrape" {
+		cancel()
+		ctx, cancel = context.WithTimeout(parent, 30*time.Minute)
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -130,6 +135,13 @@ func (api *mediaAPI) runOneCatalogJob(parent context.Context) error {
 		return err
 	}
 	code, delay := "execution_failed", time.Duration(job.Attempts*job.Attempts)*5*time.Second
+	var details []byte
+	if job.Kind != "scrape" {
+		detail := scanErrorDetail(err)
+		code = detail["code"]
+		details, _ = json.Marshal(map[string]any{"error": detail})
+		log.Printf("catalog_scan_failed server_id=%d job_id=%d source_id=%d code=%s stage=%s folder_id=%s database_code=%s", api.serverID, job.ID, job.Payload.SourceID, code, detail["stage"], detail["folder_id"], detail["database_code"])
+	}
 	var provider *providerError
 	if errors.As(err, &provider) {
 		code = provider.Code
@@ -143,9 +155,9 @@ func (api *mediaAPI) runOneCatalogJob(parent context.Context) error {
 	}
 	defer tx.Rollback(failCtx)
 	tag, failErr := tx.Exec(failCtx, `UPDATE panelio_media.catalog_jobs SET status=CASE WHEN attempts<4 THEN 'queued' ELSE 'failed' END,
-        available_at=clock_timestamp()+$4*interval '1 second',result_code=$5,
+        available_at=clock_timestamp()+$4*interval '1 second',result_code=$5,result=result||coalesce($6::jsonb,'{}'::jsonb),
         finished_at=CASE WHEN attempts>=4 THEN clock_timestamp() ELSE NULL END,owner_token=NULL,lease_until=NULL
-        WHERE server_id=$1 AND id=$2 AND owner_token=$3 AND status='running' AND lease_until>clock_timestamp()`, api.serverID, job.ID, job.Owner, delay.Seconds(), code)
+        WHERE server_id=$1 AND id=$2 AND owner_token=$3 AND status='running' AND lease_until>clock_timestamp()`, api.serverID, job.ID, job.Owner, delay.Seconds(), code, details)
 	if failErr != nil {
 		return failErr
 	}

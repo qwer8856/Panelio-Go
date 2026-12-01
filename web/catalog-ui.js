@@ -5,6 +5,7 @@ let catalogOffset = 0, strmOffset = 0, catalogAction = null, catalogBusy = false
 const catalogStatuses = {queued:'排队',running:'运行中',paused:'暂停',completed:'已完成',failed:'失败',cancelled:'已取消'};
 const metadataStatuses = {unmatched:'未匹配',pending:'处理中',matched:'已匹配',review:'待人工确认',failed:'失败'};
 const catalogKinds = {scan_full:'全量扫描',scan_incremental:'增量扫描',scrape:'元数据刮削'};
+const scanErrorMessages={scan_execution_failed:'扫描失败，请查看错误代码与容器日志',scan_source_unavailable:'媒体库或来源已停用、移除',source_directory_invalid:'云盘文件夹 ID 无效',scan_directory_missing:'本地来源目录不存在',scan_directory_denied:'没有读取本地目录的权限',scan_timeout:'扫描请求超时',scan_interrupted:'扫描被中断',scan_database_failed:'媒体索引写入或数据库事务失败',drive_access_denied:'Google 拒绝读取目录，请检查授权与目录权限',drive_folder_not_found:'Google 目录不存在或账号无权访问',drive_rate_limited:'Google API 限流，稍后自动重试',drive_connection_failed:'无法连接 Google Drive，请检查服务器网络或代理',drive_incomplete_search:'Google 返回的目录不完整，已保留原索引',drive_invalid_response:'Google 返回的目录数据无效',drive_pagination_loop:'Google 目录分页异常',google_drive_not_configured:'Google Drive 尚未启用',google_oauth_token_rejected:'Google 刷新令牌失效，请重新授权',google_oauth_client_rejected:'Google OAuth Client ID 或 Secret 被拒绝',google_oauth_authorization_rejected:'Google OAuth 授权被拒绝',google_oauth_quota_limited:'Google OAuth 请求受限'};
 Object.assign(errorMessages,{
     invalid_scrape_concurrency:'刮削并发数必须为 1–20 的整数',invalid_catalog_folder:'目录无效，请重新选择媒体来源或上级目录',
     catalog_state_conflict:'记录已变化、任务已存在或当前状态不允许操作，请刷新后重试',
@@ -88,7 +89,8 @@ function renderCatalogJobs(data,counters) {
         const source = catalogData.sources.find(item => item.id === job.payload.source_id);const library = catalogData.libraries.find(item => item.id === job.payload.library_id);
         row.append(heading,element('p','muted',source?.name || library?.name || '媒体项 #' + job.payload.item_id),element('p','',resultText(job)),element('p','muted',dateText(job.created_at) + ' · 已尝试 ' + job.attempts + ' 次'));
         if(job.kind==='scrape')row.append(element('p','muted','并发 '+(job.payload.concurrency||1)+' · 来源顺序 '+(job.payload.providers||['tmdb']).map(p=>metadataProviderNames[p]||p).join(' → ')));
-        if (job.result_code && job.result_code !== 'completed') row.append(element('p','error-message',({tvdb_rate_limited:'TVDB 限流，等待后重试',douban_rate_limited:'豆瓣接口限流，等待后重试',tvdb_access_denied:'TVDB 授权失败，请检查 Key / PIN',douban_access_denied:'豆瓣兼容接口授权失败',tvdb_connection_failed:'TVDB 连接失败',douban_connection_failed:'豆瓣兼容接口连接失败',nfo_invalid_response:'NFO 格式无效或含不支持的 XML 声明',nfo_read_failed:'NFO 无法读取',tmdb_rate_limited:'TMDB 限流，等待后重试',tmdb_access_denied:'TMDB 拒绝访问，请核对读取令牌',tmdb_connection_failed:'TMDB 连接失败',tmdb_not_found:'TMDB 未找到指定作品',worker_interrupted:'任务中断，重试次数已耗尽'})[job.result_code] || '执行失败，请核对来源与配置'));
+        if(job.kind!=='scrape'&&job.result_code&&job.result_code!=='completed'){row.append(element('p','error-message',scanErrorMessages[job.result_code]||'旧任务未保存具体异常，请新建扫描任务获取详细原因'));const detail=job.result?.error;if(detail)row.append(element('p','muted','错误代码：'+job.result_code+' · 阶段：'+({read_root:'读取根目录',read_directory:'读取子目录',stage_files:'暂存索引',apply_index:'更新索引'}[detail.stage]||detail.stage)+(detail.folder_id?' · 目录 ID：'+detail.folder_id:'')+(detail.database_code?' · 数据库代码：'+detail.database_code:'')));}
+        if (job.kind==='scrape' && job.result_code && job.result_code !== 'completed') row.append(element('p','error-message',({tvdb_rate_limited:'TVDB 限流，等待后重试',douban_rate_limited:'豆瓣接口限流，等待后重试',tvdb_access_denied:'TVDB 授权失败，请检查 Key / PIN',douban_access_denied:'豆瓣兼容接口授权失败',tvdb_connection_failed:'TVDB 连接失败',douban_connection_failed:'豆瓣兼容接口连接失败',nfo_invalid_response:'NFO 格式无效或含不支持的 XML 声明',nfo_read_failed:'NFO 无法读取',tmdb_rate_limited:'TMDB 限流，等待后重试',tmdb_access_denied:'TMDB 拒绝访问，请核对读取令牌',tmdb_connection_failed:'TMDB 连接失败',tmdb_not_found:'TMDB 未找到指定作品',worker_interrupted:'任务中断，重试次数已耗尽'})[job.result_code] || '执行失败，请核对来源与配置'));
         if (job.status === 'queued') row.append(element('p','muted','最早执行：' + dateText(job.available_at)));
         const actions = element('div','inline-actions');
         for (const action of ({queued:['pause','cancel'],running:['pause','cancel'],paused:['resume','cancel'],failed:['retry']}[job.status] || [])) actions.append(catalogButton(({pause:'暂停',cancel:'取消',resume:'继续',retry:'重试'})[action],job.id + '-' + action,() => catalogMutate('/api/v1/admin/catalog/jobs/' + job.id + '/control','POST',{action})));
@@ -123,7 +125,7 @@ function renderSTRM(data,counters) {
     catalogCards([['有效期内授权',counters.exports_valid,'账号与媒体库访问仍实时核验','shield'],['已到期',counters.exports_expired,'重新导出后替换原文件','clock'],['已撤销',counters.exports_revoked,'后续请求将被拒绝','tasks'],['可用文件',summary.item_count,'单次导出最多 10000 个文件','media']]);restoreCatalogFocus(focus);
 }
 function openCatalogForm(title,fields,action,hint) {
-    if (catalogBusy) return;catalogDialogVersion++;catalogAction = action;byId('catalog-dialog-title').textContent = title;byId('catalog-form-error').textContent = '';
+    if (catalogBusy) return;byId('catalog-dialog').classList.remove('media-details-dialog','media-editor-dialog');catalogDialogVersion++;catalogAction = action;byId('catalog-dialog-title').textContent = title;byId('catalog-form-error').textContent = '';
     byId('catalog-fields').replaceChildren(...fields.map(field => {
         const label = element('label','',field.label);const input = element(field.options ? 'select' : 'input');input.name = field.key;
         if (field.options) input.append(...field.options.map(([value,title]) => new Option(title,value)));
@@ -144,14 +146,16 @@ function openLibraryForm(item) {
     openCatalogForm(item ? '编辑媒体库' : '新建媒体库',fields,data => request('/api/v1/admin/libraries' + (item ? '/' + item.id : ''),catalogJSON(item ? 'PATCH' : 'POST',{name:data.get('name'),...(item ? {enabled:data.has('enabled'),revision:item.revision} : {media_type:data.get('media_type'),source:{kind:data.get('kind'),root_path:data.get('root_path')}})})), '启用的媒体库会显示在 Emby 客户端中。创建后可单库扫描，或一次扫描所有媒体库。');
     if(!item){const kind=byId('catalog-fields').querySelector('[name=kind]'),root=byId('catalog-fields').querySelector('[name=root_path]');kind.addEventListener('change',()=>{root.value=kind.value==='local'?'.':'';root.placeholder=kind.value==='local'?'媒体根目录内的相对路径':'留空使用 Google Drive 默认文件夹';});}
     if(!item)attachLibrarySourcePicker(true);
+    if(typeof styleMediaEditor==='function')styleMediaEditor('library',item);
 }
 function openSourceForm(item,libraryID) {
     const fields = [{key:'name',label:'来源名称',value:item?.name || ''}];
     if (item) fields.push({key:'enabled',label:'启用来源',type:'checkbox',value:item.enabled});else fields.push({key:'library_id',label:'所属媒体库',options:libraryOptions()},{key:'kind',label:'存储来源',options:[['local','本地目录'],['google_drive','Google Drive 文件夹']]},{key:'root_path',label:'目录路径 / Drive 文件夹 ID',value:'.',maxLength:2048,required:false});
-    openCatalogForm(item ? '编辑来源' : '添加媒体来源',fields,data => request('/api/v1/admin/sources' + (item ? '/' + item.id : ''),catalogJSON(item ? 'PATCH' : 'POST',{name:data.get('name'),...(item ? {enabled:data.has('enabled'),revision:item.revision} : {library_id:Number(data.get('library_id')),kind:data.get('kind'),root_path:data.get('root_path')})})),item ? '更换来源类型请添加新来源，确认扫描完成后停用旧来源。' : '本地目录填挂载根目录内的相对路径；Google Drive 留空使用已配置的默认文件夹，或填写文件夹 ID。文件夹扫描递归到子目录，最多 10000 个媒体文件。');
+    openCatalogForm(item ? '编辑来源' : '添加媒体来源',fields,data => request('/api/v1/admin/sources' + (item ? '/' + item.id : ''),catalogJSON(item ? 'PATCH' : 'POST',{name:data.get('name'),...(item ? {enabled:data.has('enabled'),revision:item.revision} : {library_id:Number(data.get('library_id')),kind:data.get('kind'),root_path:data.get('root_path')})})),item ? '更换来源类型请添加新来源，确认扫描完成后停用旧来源。' : '本地目录填挂载根目录内的相对路径；Google Drive 留空使用已配置的默认文件夹，或填写文件夹 ID。文件夹扫描递归到子目录，支持分页与分批入库。');
     if(!item){const kind=byId('catalog-fields').querySelector('[name=kind]'),root=byId('catalog-fields').querySelector('[name=root_path]');const update=()=>{if(kind.value==='google_drive'){root.value='';root.placeholder='留空使用 Google Drive 默认文件夹，或填文件夹 ID';root.closest('label').firstChild.textContent='Drive 文件夹 ID';}else{root.value='.';root.placeholder='例如 .、Movies 或 TV';root.closest('label').firstChild.textContent='媒体根目录内的相对路径';}};kind.addEventListener('change',update);update();}
     if(!item&&libraryID)byId('catalog-fields').querySelector('[name=library_id]').value=String(libraryID);
     if(!item)attachLibrarySourcePicker(true);
+    if(typeof styleMediaEditor==='function')styleMediaEditor('source',item);
 }
 
 async function scanMediaLibraries(libraryID,kind='scan_full'){
@@ -172,6 +176,7 @@ async function showMetadata(item) {
     try {
         const data = await request('/api/v1/items/' + item.id + '/metadata');if (identity !== currentUser || version !== catalogDialogVersion || requestedPage !== page) return;
         catalogAction = null;byId('catalog-dialog-title').textContent = item.matched_title || item.title;
+        if(typeof renderMediaDetails==='function'){renderMediaDetails(item,data);return;}
         const nodes = [element('p','full-width','状态：' + metadataStatuses[data.state])];const doc = data.metadata;
         if (doc) { nodes.push(element('p','full-width',(data.provider||'tmdb').toUpperCase()+' #' + doc.id + ' · ' + (doc.release_date || doc.first_air_date || '日期未知')),element('p','full-width',doc.overview || '暂无简介'),element('p','full-width',(doc.genres || []).map(item => item.name).join(' / ')),element('p','full-width',(doc.credits?.cast || []).slice(0,12).map(item => item.name).join('、')));if (data.episode) nodes.push(element('p','full-width',data.episode.name + '：' + (data.episode.overview || '暂无单集简介'))); } else nodes.push(element('p','muted full-width','尚未保存匹配资料'));
         byId('catalog-fields').replaceChildren(...nodes);byId('catalog-form-error').textContent = '';byId('catalog-save').hidden = true;byId('catalog-dialog').showModal();

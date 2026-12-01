@@ -22,6 +22,7 @@ import (
 )
 
 type integrationConfig struct {
+	tmdbFromDefault                                                    bool
 	driveClientID, driveClientSecret, driveRefreshToken, driveFolderID string
 	transferRoot, qbRoot                                               string
 	transferKey                                                        []byte
@@ -50,7 +51,8 @@ func loadIntegrationConfig() (integrationConfig, error) {
 func loadIntegrationConfigFromEnv() (integrationConfig, error) {
 	get := func(key string) string { return strings.TrimSpace(os.Getenv(key)) }
 	c := integrationConfig{
-		driveClientID: get("PANELIO_MEDIA_DRIVE_CLIENT_ID"), driveClientSecret: get("PANELIO_MEDIA_DRIVE_CLIENT_SECRET"),
+		tmdbFromDefault: true,
+		driveClientID:   get("PANELIO_MEDIA_DRIVE_CLIENT_ID"), driveClientSecret: get("PANELIO_MEDIA_DRIVE_CLIENT_SECRET"),
 		driveRefreshToken: get("PANELIO_MEDIA_DRIVE_REFRESH_TOKEN"), driveFolderID: get("PANELIO_MEDIA_DRIVE_FOLDER_ID"),
 		transferRoot: get("PANELIO_MEDIA_TRANSFER_ROOT"), qbRoot: get("PANELIO_MEDIA_QB_COMPLETED_ROOT"),
 		qbURL: get("PANELIO_MEDIA_QB_URL"), qbUsername: get("PANELIO_MEDIA_QB_USERNAME"), qbPassword: os.Getenv("PANELIO_MEDIA_QB_PASSWORD"),

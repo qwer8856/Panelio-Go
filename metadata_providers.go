@@ -37,6 +37,13 @@ func metadataAPIURL(value string) (string, error) {
 	}
 	return strings.TrimRight(u.String(), "/"), nil
 }
+func normalizeTMDBAPIURL(value string) string {
+	u, err := url.Parse(value)
+	if err == nil && (strings.EqualFold(u.Hostname(), "api.themoviedb.org") || strings.EqualFold(u.Hostname(), "api.tmdb.org")) && (u.Path == "" || u.Path == "/" || u.Path == "/3" || u.Path == "/3/") {
+		return officialTMDBAPI
+	}
+	return strings.TrimRight(value, "/")
+}
 
 type scrapingSettings struct {
 	Providers   []string `json:"providers"`
