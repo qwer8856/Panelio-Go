@@ -50,6 +50,19 @@ func (api *mediaAPI) acquireScrapeSlot(ctx context.Context, limit int) (func(), 
 func (api *mediaAPI) computeScrape(parent context.Context, job *catalogJob, item *scrapeWork, limit int) {
 	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
+	defer func() {
+		if item.err != nil {
+			logCtx, stop := context.WithTimeout(context.WithoutCancel(parent), 3*time.Second)
+			defer stop()
+			_ = api.scrapeActivity(logCtx, job, item, "failed", "failed", "", scrapeErrorCode(item.err))
+		}
+	}()
+	ctx = context.WithValue(ctx, scrapeObserverKey{}, scrapeObserver(func(phase, provider, code string) error {
+		return api.scrapeActivity(ctx, job, item, "running", phase, provider, code)
+	}))
+	if item.err = api.scrapeActivity(ctx, job, item, "queued", "waiting", "", ""); item.err != nil {
+		return
+	}
 	release, err := api.acquireScrapeSlot(ctx, limit)
 	if err != nil {
 		item.err = err
@@ -66,6 +79,9 @@ func (api *mediaAPI) computeScrape(parent context.Context, job *catalogJob, item
 		item.err = errors.New("catalog ownership lost")
 		return
 	}
+	if item.err = observeScrape(ctx, "identifying", "", ""); item.err != nil {
+		return
+	}
 	item.guess = guessMedia(item.filename)
 	item.kind, item.providerID = item.guess.Type, job.Payload.TMDBID
 	if job.Payload.ItemID > 0 {
@@ -73,9 +89,15 @@ func (api *mediaAPI) computeScrape(parent context.Context, job *catalogJob, item
 		item.guess.Season = job.Payload.Season
 		item.guess.Episode = job.Payload.Episode
 		item.revision = job.Payload.Revision
+		if item.err = observeScrape(ctx, "loading", "tmdb", ""); item.err != nil {
+			return
+		}
 		item.document, item.err = api.loadMetadata(ctx, item.kind, item.providerID)
 		if item.err == nil && item.kind == "tv" && item.guess.Season != nil && item.guess.Episode != nil {
 			item.episode, item.err = api.loadEpisode(ctx, item.providerID, *item.guess.Season, *item.guess.Episode)
+		}
+		if item.err == nil {
+			item.err = observeScrape(ctx, "saving", "tmdb", "")
 		}
 		return
 	}
@@ -87,5 +109,8 @@ func (api *mediaAPI) computeScrape(parent context.Context, job *catalogJob, item
 	item.guess, matched, item.err = api.autoMetadata(ctx, item.id, item.filename, item.libraryType, providers)
 	if matched != nil {
 		item.kind, item.providerID, item.document, item.episode = matched.Kind, matched.ID, matched.Document, matched.Episode
+	}
+	if item.err == nil {
+		item.err = observeScrape(ctx, "saving", item.document.Source, "")
 	}
 }

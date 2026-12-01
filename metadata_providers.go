@@ -578,6 +578,9 @@ func (api *mediaAPI) autoMetadata(ctx context.Context, id int64, filename, libra
 		if e := ctx.Err(); e != nil {
 			return g, nil, e
 		}
+		if err := observeScrape(ctx, "searching", provider, ""); err != nil {
+			return g, nil, err
+		}
 		var result *providerMatch
 		var e error
 		if provider == "nfo" {
@@ -599,6 +602,9 @@ func (api *mediaAPI) autoMetadata(ctx context.Context, id int64, filename, libra
 				}
 			}
 			if e == nil && tmdbID > 0 {
+				if err := observeScrape(ctx, "loading", provider, ""); err != nil {
+					return g, nil, err
+				}
 				var doc metadataDocument
 				doc, e = api.loadMetadata(ctx, kind, tmdbID)
 				result = &providerMatch{Provider: "tmdb", ID: tmdbID, Kind: kind, Document: doc}
@@ -621,6 +627,9 @@ func (api *mediaAPI) autoMetadata(ctx context.Context, id int64, filename, libra
 			}
 		}
 		if e != nil {
+			if err := observeScrape(ctx, "provider_failed", provider, scrapeErrorCode(e)); err != nil {
+				return g, nil, err
+			}
 			if firstErr == nil {
 				firstErr = e
 			}
@@ -629,6 +638,9 @@ func (api *mediaAPI) autoMetadata(ctx context.Context, id int64, filename, libra
 		if result != nil {
 			result.Document.Source = provider
 			return g, result, nil
+		}
+		if err := observeScrape(ctx, "no_unique_match", provider, ""); err != nil {
+			return g, nil, err
 		}
 	}
 	return g, nil, firstErr

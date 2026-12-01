@@ -18,6 +18,7 @@
 !strm_v14.sql
 !classification_v15.sql
 !organized_v16.sql
+!scrape_activity_v17.sql
 !web/
 !web/**
 !web/assets/

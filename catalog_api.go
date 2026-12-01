@@ -43,6 +43,10 @@ func (api *mediaAPI) registerCatalogRoutes(mux *http.ServeMux) {
 		{"GET /api/v1/admin/catalog/folders", api.catalogFolders},
 		{"GET /api/v1/admin/catalog/summary", api.catalogSummary},
 		{"GET /api/v1/admin/catalog/jobs", api.listCatalogJobs}, {"POST /api/v1/admin/catalog/jobs", api.createCatalogJob},
+		{"GET /api/v1/admin/catalog/jobs/{id}", api.catalogJobDetail},
+		{"GET /api/v1/admin/catalog/jobs/{id}/items", api.catalogJobItems},
+		{"GET /api/v1/admin/catalog/jobs/{id}/events", api.catalogJobEvents},
+		{"DELETE /api/v1/admin/catalog/jobs/{id}", api.deleteCatalogJob},
 		{"POST /api/v1/admin/catalog/jobs/{id}/control", api.controlCatalogJob},
 		{"GET /api/v1/items/{id}/metadata", api.getMetadata},
 		{"POST /api/v1/admin/items/{id}/match", api.requestMetadataMatch},
@@ -356,6 +360,9 @@ func enqueueCatalogJob(ctx context.Context, tx pgx.Tx, serverID, actorID int64, 
 	if err == nil {
 		err = catalogAudit(ctx, tx, serverID, actorID, id, "catalog_job_requested")
 	}
+	if err == nil {
+		err = catalogEvent(ctx, tx, serverID, id, nil, "", "queued", "", "")
+	}
 	return id, err
 }
 func (api *mediaAPI) createCatalogJob(w http.ResponseWriter, r *http.Request, user mediaUser) {
@@ -448,6 +455,12 @@ func (api *mediaAPI) listCatalogJobs(w http.ResponseWriter, r *http.Request, use
 	}
 	kind := r.URL.Query().Get("kind")
 	status := r.URL.Query().Get("status")
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	sourceID, validSource := optionalPositiveID(r.URL.Query().Get("source_id"))
+	if len(q) > 256 || !validSource {
+		writeError(w, 400, "invalid_catalog_filter")
+		return
+	}
 	if kind != "" && kind != "scan_full" && kind != "scan_incremental" && kind != "scrape" {
 		writeError(w, 400, "invalid_catalog_filter")
 		return
@@ -458,14 +471,35 @@ func (api *mediaAPI) listCatalogJobs(w http.ResponseWriter, r *http.Request, use
 	}
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
-	rows, err := api.db.Query(ctx, `SELECT id,kind,payload,status,attempts,result,result_code,created_at,started_at,finished_at,available_at
-        FROM panelio_media.catalog_jobs WHERE server_id=$1 AND ($2='' OR kind=$2) AND ($3='' OR status=$3) ORDER BY id DESC LIMIT $4 OFFSET $5`, api.serverID, kind, status, limit, offset)
+	from := ` FROM panelio_media.catalog_jobs j
+		LEFT JOIN panelio_media.sources s ON s.server_id=j.server_id AND s.id=(j.payload->>'source_id')::bigint
+		LEFT JOIN panelio_media.libraries l ON l.server_id=j.server_id AND l.id=coalesce((j.payload->>'library_id')::bigint,s.library_id)
+		WHERE j.server_id=$1 AND ($2='' OR j.kind=$2)
+		AND ($3='' OR strpos(lower(coalesce(s.name,'')||' '||coalesce(s.root_path,'')||' '||coalesce(l.name,'')),lower($3))>0 OR j.id::text=ltrim($3,'#'))
+		AND ($4::bigint=0 OR s.id=$4 OR EXISTS(SELECT 1 FROM panelio_media.sources f WHERE f.server_id=j.server_id AND f.id=$4 AND f.library_id=l.id))`
+	countRows, err := api.db.Query(ctx, `SELECT j.status,count(*) AS count`+from+` GROUP BY j.status`, api.serverID, kind, q, sourceID)
+	if catalogError(w, err) {
+		return
+	}
+	counts, err := pgx.CollectRows(countRows, pgx.RowToMap)
+	if catalogError(w, err) {
+		return
+	}
+	var total int64
+	for _, count := range counts {
+		if status == "" || count["status"] == status {
+			total += count["count"].(int64)
+		}
+	}
+	rows, err := api.db.Query(ctx, `SELECT j.id,j.kind,j.payload,j.status,j.attempts,j.result,j.result_code,j.created_at,j.started_at,j.finished_at,j.available_at,
+		coalesce(l.name,'') AS library_name,coalesce(s.name,'') AS source_name,coalesce(s.kind,'') AS storage_kind,coalesce(s.root_path,'') AS root_path`+
+		from+` AND ($5='' OR j.status=$5) ORDER BY j.id DESC LIMIT $6 OFFSET $7`, api.serverID, kind, q, sourceID, status, limit, offset)
 	if catalogError(w, err) {
 		return
 	}
 	jobs, err := pgx.CollectRows(rows, pgx.RowToMap)
 	if !catalogError(w, err) {
-		writeJSON(w, 200, map[string]any{"jobs": jobs, "limit": limit, "offset": offset})
+		writeJSON(w, 200, map[string]any{"jobs": jobs, "limit": limit, "offset": offset, "total": total, "counts": counts})
 	}
 }
 func (api *mediaAPI) controlCatalogJob(w http.ResponseWriter, r *http.Request, user mediaUser) {
@@ -496,6 +530,14 @@ func (api *mediaAPI) controlCatalogJob(w http.ResponseWriter, r *http.Request, u
 	default:
 		writeError(w, 400, "invalid_job_action")
 		return
+	}
+	if err == nil {
+		phase := map[string]string{"pause": "paused", "resume": "resumed", "retry": "retry_requested", "cancel": "cancelled"}[input.Action]
+		err = catalogEvent(ctx, tx, api.serverID, id, nil, "", phase, "", "")
+		if err == nil && (input.Action == "pause" || input.Action == "cancel") {
+			_, err = tx.Exec(ctx, `UPDATE panelio_media.scrape_job_items SET status='queued',phase=$3,updated_at=clock_timestamp()
+				WHERE server_id=$1 AND job_id=$2 AND status IN ('running','queued')`, api.serverID, id, phase)
+		}
 	}
 	if err == nil && input.Action == "cancel" {
 		var data []byte

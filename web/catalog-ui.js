@@ -18,6 +18,7 @@ Object.assign(errorMessages,{
     strm_encryption_not_configured:'请先配置稳定的传输加密密钥，以加密保存 STRM 播放地址',strm_content_unavailable:'STRM 内容无法读取，请检查传输加密密钥是否与生成时一致'
 });
 function clearCatalogUI() {
+    if(typeof clearScrapeWorkspace==='function')clearScrapeWorkspace();
     catalogFolder={source:0,directory:''};catalogFolderData=null;
     catalogDialogVersion++;catalogAction = null;catalogOffset = 0;strmOffset = 0;catalogData = {libraries:[],sources:[]};
     for (const id of ['library-list','catalog-job-list','strm-list','catalog-fields']) byId(id).replaceChildren();
@@ -79,27 +80,8 @@ function resultText(job) {
     return job.kind === 'scrape' ? '处理 ' + (result.processed || 0) + ' · 匹配 ' + (result.matched || 0) + ' · 待确认 ' + (result.review || 0) + ' · 跳过 ' + (result.skipped || 0) :
         '发现 ' + (result.seen || 0) + ' · 新增 ' + (result.added || 0) + ' · 变化 ' + (result.changed || 0) + ' · 消失 ' + (result.missing || 0) + ' · 未变化 ' + (result.unchanged || 0);
 }
-function renderCatalogJobs(data,counters) {
-    const focus = catalogFocus();byId('tmdb-caption').textContent = '支持 TMDB / TVDB / 豆瓣 / 本地 NFO；按选定顺序回退，歧义保留待确认';
-    byId('scrape-add').disabled = !(catalogData.metadata_providers||[]).some(p=>p.configured) || !libraryOptions().length;
-    byId('catalog-job-list').replaceChildren(...data.jobs.map(job => {
-        const row = element('article','catalog-job');const heading = element('div','catalog-row-heading');const badge = element('span','badge ' + ({completed:'success',failed:'danger',running:'blue'}[job.status] || ''),catalogStatuses[job.status]);
-        if (job.status === 'running') { badge.prepend(icon('refresh'));badge.classList.add('is-loading'); }
-        heading.append(element('strong','', '#' + job.id + ' ' + catalogKinds[job.kind]),badge);
-        const source = catalogData.sources.find(item => item.id === job.payload.source_id);const library = catalogData.libraries.find(item => item.id === job.payload.library_id);
-        row.append(heading,element('p','muted',source?.name || library?.name || '媒体项 #' + job.payload.item_id),element('p','',resultText(job)),element('p','muted',dateText(job.created_at) + ' · 已尝试 ' + job.attempts + ' 次'));
-        if(job.kind==='scrape')row.append(element('p','muted','并发 '+(job.payload.concurrency||1)+' · 来源顺序 '+(job.payload.providers||['tmdb']).map(p=>metadataProviderNames[p]||p).join(' → ')));
-        if(job.kind!=='scrape'&&job.result_code&&job.result_code!=='completed'){row.append(element('p','error-message',scanErrorMessages[job.result_code]||'旧任务未保存具体异常，请新建扫描任务获取详细原因'));const detail=job.result?.error;if(detail)row.append(element('p','muted','错误代码：'+job.result_code+' · 阶段：'+({read_root:'读取根目录',read_directory:'读取子目录',stage_files:'暂存索引',apply_index:'更新索引'}[detail.stage]||detail.stage)+(detail.folder_id?' · 目录 ID：'+detail.folder_id:'')+(detail.database_code?' · 数据库代码：'+detail.database_code:'')));}
-        if (job.kind==='scrape' && job.result_code && job.result_code !== 'completed') row.append(element('p','error-message',({tvdb_rate_limited:'TVDB 限流，等待后重试',douban_rate_limited:'豆瓣接口限流，等待后重试',tvdb_access_denied:'TVDB 授权失败，请检查 Key / PIN',douban_access_denied:'豆瓣兼容接口授权失败',tvdb_connection_failed:'TVDB 连接失败',douban_connection_failed:'豆瓣兼容接口连接失败',nfo_invalid_response:'NFO 格式无效或含不支持的 XML 声明',nfo_read_failed:'NFO 无法读取',tmdb_rate_limited:'TMDB 限流，等待后重试',tmdb_access_denied:'TMDB 拒绝访问，请核对读取令牌',tmdb_connection_failed:'TMDB 连接失败',tmdb_not_found:'TMDB 未找到指定作品',worker_interrupted:'任务中断，重试次数已耗尽'})[job.result_code] || '执行失败，请核对来源与配置'));
-        if (job.status === 'queued') row.append(element('p','muted','最早执行：' + dateText(job.available_at)));
-        const actions = element('div','inline-actions');
-        for (const action of ({queued:['pause','cancel'],running:['pause','cancel'],paused:['resume','cancel'],failed:['retry']}[job.status] || [])) actions.append(catalogButton(({pause:'暂停',cancel:'取消',resume:'继续',retry:'重试'})[action],job.id + '-' + action,() => catalogMutate('/api/v1/admin/catalog/jobs/' + job.id + '/control','POST',{action})));
-        row.append(actions);return row;
-    }));
-    if (!data.jobs.length) byId('catalog-job-list').append(element('p','empty','暂无符合条件的任务'));
-    byId('catalog-job-page').textContent = '第 ' + (catalogOffset/pageSize+1) + ' 页';byId('catalog-job-prev').disabled = catalogOffset === 0;byId('catalog-job-next').disabled = data.jobs.length < pageSize;
-    catalogCards([['已匹配文件',counters.matched,'结构化资料存 PostgreSQL','media'],['待人工确认',counters.review,'无唯一匹配时保留原资料','search','#media'],['刮削排队 / 运行',counters.scrape_active,'支持暂停和断点继续','tasks'],['刮削失败',counters.scrape_failed,'最终失败的任务','shield']]);restoreCatalogFocus(focus);
-}
+function renderCatalogJobs(data,counters) { return renderScrapeWorkspace(data,counters); }
+
 function renderSTRM(data,counters) {
     const focus = catalogFocus();byId('strm-add').disabled = !catalogData.strm_configured||!catalogData.strm_database_ready;
     const preparations=(data.jobs||[]).map(job=>{
@@ -115,7 +97,7 @@ function renderSTRM(data,counters) {
     byId('strm-list').replaceChildren(...preparations,...data.exports.map(item => {
         const row = element('article','catalog-job');const heading = element('div','catalog-row-heading');heading.append(element('strong','', '#' + item.id + ' ' + item.library_name),element('span','badge ' + (item.inactive ? '' : 'success'),item.revoked ? '已撤销' : item.inactive ? '已失效' : '有效'));
         row.append(heading,element('p','',item.username + ' · 到期：' + dateText(item.expires_at)),element('p','muted','创建：' + dateText(item.created_at)));
-        if(item.job_id){row.append(element('p','muted','数据库已保存 '+item.generated_count+' 个 STRM'));row.append(catalogButton('查看文件','strm-files-'+item.id,()=>showSTRMFiles(item)));if(!item.inactive)row.append(catalogButton('可选导出 ZIP','strm-download-'+item.id,()=>exportStoredSTRM(item.id)));}
+        if(item.stored_in_database){row.append(element('p','muted','数据库已保存 '+item.generated_count+' 个 STRM'));row.append(catalogButton('查看文件','strm-files-'+item.id,()=>showSTRMFiles(item)));if(!item.inactive)row.append(catalogButton('可选导出 ZIP','strm-download-'+item.id,()=>exportStoredSTRM(item.id)));}
         if (!item.revoked) row.append(catalogButton('撤销播放授权','revoke-' + item.id,() => catalogMutate('/api/v1/admin/strm/exports/' + item.id,'DELETE')));return row;
     }));
     if (!catalogData.strm_configured) byId('strm-list').prepend(element('p','notice','请在系统配置保存公开 HTTPS 地址后创建 STRM 导出。'));
@@ -231,7 +213,7 @@ for (const id of ['media-state']) byId(id).addEventListener('change',() => { off
 byId('media-library').addEventListener('change',()=>{const library=Number(byId('media-library').value),sources=catalogData.sources.filter(s=>s.enabled&&s.library_id===library);catalogFolder={source:sources.length===1?sources[0].id:0,directory:''};catalogFolderData=null;offsets.media=0;loadPage();});
 for (const id of ['catalog-job-status','catalog-job-kind']) byId(id).addEventListener('change',() => { catalogOffset = 0;loadPage(); });
 for (const direction of ['prev','next']) {
-    byId('catalog-job-' + direction).addEventListener('click',() => { catalogOffset = Math.max(0,catalogOffset + (direction === 'prev' ? -pageSize : pageSize));loadPage(); });
+    byId('catalog-job-' + direction).addEventListener('click',() => { const size=scrapeView.jobLimit;catalogOffset = Math.max(0,catalogOffset + (direction === 'prev' ? -size : size));loadPage(); });
     byId('strm-' + direction).addEventListener('click',() => { strmOffset = Math.max(0,strmOffset + (direction === 'prev' ? -pageSize : pageSize));loadPage(); });
 }
 

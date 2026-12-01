@@ -118,8 +118,8 @@ func (api *mediaAPI) finishSTRMGeneration(ctx context.Context, job *catalogJob) 
 	hash := sha256.Sum256([]byte(token))
 	expires := time.Now().UTC().Add(time.Duration(input.Days) * 24 * time.Hour)
 	var exportID int64
-	err = tx.QueryRow(ctx, `INSERT INTO panelio_media.strm_exports(server_id,library_id,user_id,token_hash,expires_at,job_id,generated_count)
- VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, api.serverID, input.LibraryID, input.UserID, hash[:], expires, job.ID, len(files)).Scan(&exportID)
+	err = tx.QueryRow(ctx, `INSERT INTO panelio_media.strm_exports(server_id,library_id,user_id,token_hash,expires_at,job_id,generated_count,stored_in_database)
+ VALUES($1,$2,$3,$4,$5,$6,$7,true) RETURNING id`, api.serverID, input.LibraryID, input.UserID, hash[:], expires, job.ID, len(files)).Scan(&exportID)
 	if err != nil {
 		return err
 	}
@@ -171,7 +171,7 @@ func (api *mediaAPI) listSTRMFiles(w http.ResponseWriter, r *http.Request, user 
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
 	var valid int64
-	err := api.db.QueryRow(ctx, `SELECT id FROM panelio_media.strm_exports WHERE server_id=$1 AND id=$2 AND job_id IS NOT NULL`, api.serverID, id).Scan(&valid)
+	err := api.db.QueryRow(ctx, `SELECT id FROM panelio_media.strm_exports WHERE server_id=$1 AND id=$2 AND stored_in_database`, api.serverID, id).Scan(&valid)
 	if catalogError(w, err) {
 		return
 	}
@@ -220,7 +220,7 @@ func (api *mediaAPI) downloadStoredSTRM(w http.ResponseWriter, r *http.Request, 
 	err = tx.QueryRow(ctx, `SELECT x.expires_at FROM panelio_media.strm_exports x
  JOIN panelio_media.users u ON u.server_id=x.server_id AND u.id=x.user_id
  JOIN panelio_media.libraries l ON l.server_id=x.server_id AND l.id=x.library_id
- WHERE x.server_id=$1 AND x.id=$2 AND x.job_id IS NOT NULL AND NOT x.revoked AND x.expires_at>clock_timestamp()
+ WHERE x.server_id=$1 AND x.id=$2 AND x.stored_in_database AND NOT x.revoked AND x.expires_at>clock_timestamp()
  AND NOT u.is_admin AND NOT u.disabled AND (u.valid_until IS NULL OR u.valid_until>clock_timestamp()) AND l.enabled FOR SHARE OF x,u,l`, api.serverID, id).Scan(&expires)
 	if catalogError(w, err) {
 		return

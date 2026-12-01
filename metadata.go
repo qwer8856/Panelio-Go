@@ -371,6 +371,30 @@ func (api *mediaAPI) runScrapeJob(ctx context.Context, job *catalogJob) error {
 	if !validScrapeConcurrency(concurrency) {
 		return &providerError{Code: "invalid_scrape_concurrency"}
 	}
+	// Count a snapshot of remaining eligible files; completed items are not reprocessed on resume.
+	var remaining int
+	err := api.db.QueryRow(ctx, `SELECT count(*) FROM panelio_media.items i WHERE i.server_id=$1 AND i.available AND i.id>$3
+		AND (($4>0 AND i.id=$4) OR ($4=0 AND NOT i.metadata_locked AND i.metadata_state<>'matched'
+		AND EXISTS(SELECT 1 FROM panelio_media.source_entries e JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
+		JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id
+		WHERE e.server_id=i.server_id AND e.item_id=i.id AND l.id=$2 AND s.enabled AND l.enabled)))`,
+		api.serverID, job.Payload.LibraryID, job.Cursor, job.Payload.ItemID).Scan(&remaining)
+	if err != nil {
+		return err
+	}
+	job.Result.Total = job.Result.Processed + remaining
+	data, err := json.Marshal(job.Result)
+	if err != nil {
+		return err
+	}
+	tag, err := api.db.Exec(ctx, `UPDATE panelio_media.catalog_jobs SET result=$4 WHERE server_id=$1 AND id=$2 AND owner_token=$3
+		AND status='running' AND lease_until>clock_timestamp()`, api.serverID, job.ID, job.Owner, data)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.New("catalog ownership lost")
+	}
 	for {
 		rows, err := api.db.Query(ctx, `SELECT i.id,CASE WHEN i.storage_kind='google_drive' THEN i.remote_path ELSE i.relative_path END,i.metadata_revision,coalesce((
    SELECT l.media_type FROM panelio_media.source_entries e JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
@@ -496,6 +520,15 @@ func (api *mediaAPI) saveMetadataMatch(ctx context.Context, job *catalogJob, id,
 	}
 	if tag.RowsAffected() != 1 {
 		return errors.New("catalog ownership lost")
+	}
+	activityState := "completed"
+	if next.Skipped > job.Result.Skipped {
+		activityState = "skipped"
+	} else if tmdbID == 0 {
+		activityState = "review"
+	}
+	if err = api.finishScrapeActivity(ctx, tx, job, id, activityState, provider, doc.title()); err != nil {
+		return err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return err

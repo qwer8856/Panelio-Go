@@ -406,7 +406,7 @@ func (api *mediaAPI) listSTRMExports(w http.ResponseWriter, r *http.Request, use
 	}
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
-	rows, err := api.db.Query(ctx, `SELECT x.id,x.library_id,l.name AS library_name,u.username,x.user_id,x.expires_at,x.revoked,x.created_at,x.job_id,x.generated_count,
+	rows, err := api.db.Query(ctx, `SELECT x.id,x.library_id,l.name AS library_name,u.username,x.user_id,x.expires_at,x.revoked,x.created_at,x.job_id,x.generated_count,x.stored_in_database,
         (x.revoked OR x.expires_at<=clock_timestamp() OR u.disabled OR (u.valid_until IS NOT NULL AND u.valid_until<=clock_timestamp()) OR NOT l.enabled) AS inactive
         FROM panelio_media.strm_exports x JOIN panelio_media.users u ON u.server_id=x.server_id AND u.id=x.user_id
         JOIN panelio_media.libraries l ON l.server_id=x.server_id AND l.id=x.library_id WHERE x.server_id=$1 ORDER BY x.id DESC LIMIT $2 OFFSET $3`, api.serverID, limit, offset)

@@ -19,6 +19,7 @@ type catalogJob struct {
 	Result      scrapeResult
 }
 type scrapeResult struct {
+	Total     int `json:"total"`
 	Processed int `json:"processed"`
 	Matched   int `json:"matched"`
 	Review    int `json:"review"`
@@ -49,6 +50,13 @@ func (api *mediaAPI) claimCatalogJob(parent context.Context) (*catalogJob, error
 		if err != nil {
 			return nil, err
 		}
+		if _, err = tx.Exec(ctx, `UPDATE panelio_media.scrape_job_items SET status='failed',phase='job_failed',error_code='worker_interrupted',updated_at=clock_timestamp()
+			WHERE server_id=$1 AND job_id=$2 AND status IN ('running','queued')`, api.serverID, job.ID); err != nil {
+			return nil, err
+		}
+		if err = catalogEvent(ctx, tx, api.serverID, job.ID, nil, "", "job_failed", "", "worker_interrupted"); err != nil {
+			return nil, err
+		}
 		return nil, tx.Commit(ctx)
 	}
 	if err = json.Unmarshal(payload, &job.Payload); err != nil {
@@ -63,6 +71,9 @@ func (api *mediaAPI) claimCatalogJob(parent context.Context) (*catalogJob, error
         started_at=coalesce(started_at,clock_timestamp()),lease_until=clock_timestamp()+interval '30 seconds'
         WHERE server_id=$1 AND id=$2`, api.serverID, job.ID, job.Owner, job.Attempts)
 	if err != nil {
+		return nil, err
+	}
+	if err = catalogEvent(ctx, tx, api.serverID, job.ID, nil, "", "started", "", ""); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -85,6 +96,13 @@ func (api *mediaAPI) finishCatalogJob(ctx context.Context, tx pgx.Tx, job *catal
         AND status='running' AND lease_until>clock_timestamp()`, api.serverID, job.ID, job.Owner, data)
 	if err == nil && tag.RowsAffected() != 1 {
 		return errors.New("catalog ownership lost")
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE panelio_media.scrape_job_items SET status='skipped',phase='skipped',updated_at=clock_timestamp()
+			WHERE server_id=$1 AND job_id=$2 AND status IN ('queued','running','failed')`, api.serverID, job.ID)
+	}
+	if err == nil {
+		err = catalogEvent(ctx, tx, api.serverID, job.ID, nil, "", "job_completed", "", "")
 	}
 	return err
 }
@@ -160,6 +178,20 @@ func (api *mediaAPI) runOneCatalogJob(parent context.Context) error {
         WHERE server_id=$1 AND id=$2 AND owner_token=$3 AND status='running' AND lease_until>clock_timestamp()`, api.serverID, job.ID, job.Owner, delay.Seconds(), code, details)
 	if failErr != nil {
 		return failErr
+	}
+	if tag.RowsAffected() == 1 {
+		phase, status := "retry_pending", "queued"
+		if job.Attempts >= 4 {
+			phase, status = "job_failed", "failed"
+		}
+		_, failErr = tx.Exec(failCtx, `UPDATE panelio_media.scrape_job_items SET status=$4,phase=$3,updated_at=clock_timestamp()
+			WHERE server_id=$1 AND job_id=$2 AND status IN ('running','queued')`, api.serverID, job.ID, phase, status)
+		if failErr == nil {
+			failErr = catalogEvent(failCtx, tx, api.serverID, job.ID, nil, "", phase, "", code)
+		}
+		if failErr != nil {
+			return failErr
+		}
 	}
 	if tag.RowsAffected() == 1 && job.Attempts >= 4 && job.Payload.ItemID > 0 {
 		_, failErr = tx.Exec(failCtx, `UPDATE panelio_media.items SET metadata_state='failed' WHERE server_id=$1 AND id=$2 AND metadata_revision=$3 AND metadata_state='pending'`, api.serverID, job.Payload.ItemID, job.Payload.Revision)

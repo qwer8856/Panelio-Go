@@ -162,10 +162,14 @@ Compose 默认固定 `gongjuren8856/panelio-go:1.0.1`。使用滚动版本时，
 ```bash
 docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > panelio-backup.dump
 docker compose pull
-docker compose up -d --force-recreate
+docker compose stop panelio
+docker compose run --rm migrate
+docker compose up -d --force-recreate panelio
 ```
 
 升级不需要清空数据库或删除数据卷。回退涉及结构升级时，须同时恢复对应版本的数据库与配置备份。
+当前刮削明细版本使用 schema 17。迁移成功后再启动新面板；1Panel 更新时需同时使用新镜像执行
+`migrate`，仅替换面板容器不会升级数据库。迁移沿用原有数据，不需要删除 PostgreSQL 目录。
 
 HTTP/HTTPS 与 SOCKS5 代理示例位于 `.env.example`，通过 Compose 的 `env_file` 注入。
 宿主机代理使用 `host.docker.internal`；其他机器使用容器可达地址。Google IP 优选默认关闭，
@@ -247,6 +251,18 @@ TMDB 默认使用官方 API `https://api.themoviedb.org/3`。部署者在 `.env`
 歧义保留待确认，可在文件卡片指定 TMDB ID。人工匹配有版本检查并锁定，自动刮削不覆盖。
 搜索缓存一天，作品/单集资料缓存 30 天；请求节流，遇到限流遵守 Retry-After 和共享冷却。
 任务可暂停、继续、取消或失败后重试；刮削按已提交媒体项保存进度，扫描重新执行完整事务。
+
+刮削任务页采用任务表格与文件明细两栏：顶部支持状态、存储来源、目录/媒体库名称和任务号搜索，
+左侧显示目录任务、入库进度、时间和操作；右侧查看逐个文件或执行日志。手机端点击任务进入明细，
+通过“列表”返回。默认每 2 秒刷新，可选择 1–30 秒或暂停刷新；文件明细支持状态/文件名/错误代码
+搜索、分页与详情复制。任务列表支持多选暂停、恢复/重试、清理已结束任务记录。
+
+新任务记录等待并发名额、识别文件、查询来源、读取资料、等待入库、匹配/待确认/跳过和失败阶段，
+来源失败时记录安全错误代码并继续按顺序回退；重试与暂停、取消也会记录。运行中的明细会先于最终
+统计出现，完成统计仅在媒体资料成功提交后更新。明细与日志存 PostgreSQL，刷新/重启后可查看；
+旧版本未记录的历史无法补回。尚未分配给工作线程的文件不预先创建子项，右侧数量为已分配的记录。
+清理已结束任务会删除对应明细和日志，保留已入库媒体资料、STRM 和播放授权。目录扫描在此显示任务
+生命周期与已保存的安全错误信息；逐文件处理阶段针对元数据刮削。自动刷新采用定时请求。
 
 STRM 需要在“系统配置”保存公开 HTTPS 地址；也可用 `PANELIO_MEDIA_PUBLIC_URL` 提供部署默认值。
 在“STRM 管理”选择媒体库、普通播放账号 ID（见用户管理）与 1–30 天有效期，生成后自动存入

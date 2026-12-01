@@ -370,7 +370,7 @@ async function loadPage() {
     try {
         let dataURL = null;
         if (page === 'media') dataURL = '/api/v1/admin/catalog/items?' + new URLSearchParams({limit:pageSize,offset:offsets.media,q:byId('media-search').value,library_id:byId('media-library').value,state:byId('media-state').value,media_type:byId('media-type-filter')?.value||'',sort:byId('media-sort')?.value||'updated',...(catalogFolder.source?{source_id:catalogFolder.source,directory:catalogFolder.directory}:{})});
-        if (page === 'scraping') dataURL = '/api/v1/admin/catalog/jobs?' + new URLSearchParams({limit:pageSize,offset:catalogOffset,kind:byId('catalog-job-kind').value,status:byId('catalog-job-status').value});
+        if (page === 'scraping') dataURL = '/api/v1/admin/catalog/jobs?' + scrapeJobQuery();
         if (page === 'strm') dataURL = '/api/v1/admin/strm/exports?limit=' + pageSize + '&offset=' + strmOffset;
         if (page === 'storage') dataURL = '/api/v1/admin/storage/jobs?' + new URLSearchParams({limit:pageSize,offset:storageOffset,kind:byId('storage-kind').value,status:byId('storage-status').value});
         if (page === 'users') dataURL = workspaceUserURL();
@@ -414,7 +414,7 @@ async function loadPage() {
         if (results[2]) catalogData = results[2];
         if(results[11])renderUploadService(results[11]);
         if (page === 'media') { catalogFolderData=results[10];media = results[1].items;catalogMediaTotal=results[1].total??media.length; renderCatalogMedia(results[3]); }
-        if (page === 'scraping') renderCatalogJobs(results[1],results[3]);
+        if (page === 'scraping') { await renderCatalogJobs(results[1],results[3]);if(version!==loadingVersion)return; }
         if (page === 'strm') renderSTRM(results[1],results[3]);
         if (page === 'storage') renderStorageJobs(results[1],results[4],results[5]);
         if (page === 'integrations') renderIntegrationPage(results[4]);
@@ -444,7 +444,7 @@ async function loadPage() {
             byId('refresh').disabled = false;
             byId('refresh').classList.remove('is-loading');
             byId('content').setAttribute('aria-busy', 'false');
-            if (currentUser && !document.hidden) polling = setTimeout(loadPage, ['tasks','scraping','storage'].includes(page) || summary?.pending_scans || summary?.live_streams ? 3000 : 30000);
+            if (currentUser && !document.hidden && (page!=='scraping'||scrapeView.auto>0)) polling = setTimeout(loadPage, page==='scraping'?scrapeView.auto*1000:['tasks','storage'].includes(page) || summary?.pending_scans || summary?.live_streams ? 3000 : 30000);
         }
     }
 }

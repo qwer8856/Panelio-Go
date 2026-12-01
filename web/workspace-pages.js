@@ -46,7 +46,7 @@ function applyOrganizerSearch(){const q=byId('organizer-search').value.trim().to
 workspaceTabs(byId('subtitles-section'),[['workbench','字幕工作台'],['sources','策略与来源',true]],()=>{},'workbench');
 const subtitleTools=element('div','workspace-search-row'),subtitleSearch=element('input');subtitleSearch.type='search';subtitleSearch.placeholder='搜索本页字幕名称、语言或媒体 ID…';subtitleSearch.setAttribute('aria-label','搜索本页字幕');subtitleSearch.addEventListener('input',()=>{const q=subtitleSearch.value.toLowerCase();for(const row of byId('subtitle-list').children)row.hidden=q&&!row.textContent.toLowerCase().includes(q);});subtitleTools.append(subtitleSearch);byId('subtitle-list').before(subtitleTools);
 workspaceTabs(byId('files-section'),[['mounts','挂载管理'],['diagnostics','诊断',true],['backup','备份',true],['webdav','WebDAV',true],['cache','缓存',true],['offline','离线下载',true],['filelogs','文件日志',true]],()=>{},'mounts');
-workspaceSelectTabs('storage-section','storage-status');workspaceSelectTabs('scraping-section','catalog-job-status');
+workspaceSelectTabs('storage-section','storage-status');
 byId('storage-kind').append(new Option('MP 整理文件上传','organized_upload'));
 const storageTypeTabs=workspaceSelectTabs('storage-section','storage-kind',[['','全部任务'],['drive_download','下载任务'],['organized_upload','上传任务'],['copy','复制任务',true]]);storageTypeTabs.classList.add('task-kind-tabs');
 
