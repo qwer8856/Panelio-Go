@@ -10,6 +10,7 @@ import (
 type scrapeWork struct {
 	id, revision, providerID    int64
 	filename, libraryType, kind string
+	logPath                     string
 	guess                       mediaGuess
 	document                    metadataDocument
 	episode                     []byte
@@ -50,6 +51,12 @@ func (api *mediaAPI) acquireScrapeSlot(ctx context.Context, limit int) (func(), 
 func (api *mediaAPI) computeScrape(parent context.Context, job *catalogJob, item *scrapeWork, limit int) {
 	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
+	var logErr error
+	item.logPath, logErr = api.scrapeLogPath(ctx, job, item)
+	if logErr != nil {
+		item.err = logErr
+		return
+	}
 	defer func() {
 		if item.err != nil {
 			logCtx, stop := context.WithTimeout(context.WithoutCancel(parent), 3*time.Second)

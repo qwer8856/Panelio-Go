@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -12,6 +14,53 @@ import (
 
 type scrapeObserverKey struct{}
 type scrapeObserver func(phase, provider, code string) error
+
+func (api *mediaAPI) catalogLogPath(kind, relative, sourceName, sourceRoot, sourcePath string) string {
+	if kind == "google_drive" {
+		return fmt.Sprintf("Google Drive「%s」[folder:%s]/%s", sourceName, sourceRoot, strings.TrimPrefix(sourcePath, "/"))
+	}
+	return filepath.ToSlash(filepath.Join(api.root.Name(), relative))
+}
+func (api *mediaAPI) scrapeLogPath(ctx context.Context, job *catalogJob, item *scrapeWork) (string, error) {
+	var kind, relative, name, root, sourcePath string
+	err := api.db.QueryRow(ctx, `SELECT i.storage_kind,i.relative_path,coalesce(s.name,''),coalesce(s.root_path,''),coalesce(s.source_path,i.remote_path)
+		FROM panelio_media.items i LEFT JOIN LATERAL(SELECT s.name,s.root_path,e.source_path FROM panelio_media.source_entries e
+		JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
+		WHERE e.server_id=i.server_id AND e.item_id=i.id AND ($3::bigint=0 OR s.library_id=$3) ORDER BY s.id LIMIT 1) s ON true
+		WHERE i.server_id=$1 AND i.id=$2`, api.serverID, item.id, job.Payload.LibraryID).Scan(&kind, &relative, &name, &root, &sourcePath)
+	if err != nil {
+		return "", err
+	}
+	return api.catalogLogPath(kind, relative, name, root, sourcePath), nil
+}
+
+type catalogOutputEvent struct {
+	ItemID                     *int64
+	Source, Destination, Phase string
+}
+
+func copyCatalogOutputEvents(ctx context.Context, tx pgx.Tx, serverID, jobID int64, events []catalogOutputEvent) error {
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{"panelio_media", "catalog_job_events"}, []string{"server_id", "job_id", "item_id", "filename", "destination_path", "phase"},
+		pgx.CopyFromSlice(len(events), func(i int) ([]any, error) {
+			e := events[i]
+			return []any{serverID, jobID, e.ItemID, e.Source, e.Destination, e.Phase}, nil
+		}))
+	return err
+}
+func (api *mediaAPI) recordCatalogOutput(ctx context.Context, job *catalogJob, events []catalogOutputEvent) error {
+	tx, err := api.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err = api.catalogOwned(ctx, tx, job); err != nil {
+		return err
+	}
+	if err = copyCatalogOutputEvents(ctx, tx, api.serverID, job.ID, events); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
 
 func observeScrape(ctx context.Context, phase, provider, code string) error {
 	if observer, ok := ctx.Value(scrapeObserverKey{}).(scrapeObserver); ok {
@@ -49,13 +98,17 @@ func (api *mediaAPI) scrapeActivity(ctx context.Context, job *catalogJob, item *
 	if err = api.catalogOwned(ctx, tx, job); err != nil {
 		return err
 	}
+	filename := item.logPath
+	if filename == "" {
+		filename = item.filename
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO panelio_media.scrape_job_items(server_id,job_id,item_id,filename,status,phase,provider,error_code,attempt)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
         ON CONFLICT(server_id,job_id,item_id) DO UPDATE SET status=EXCLUDED.status,phase=EXCLUDED.phase,
         provider=EXCLUDED.provider,error_code=EXCLUDED.error_code,attempt=EXCLUDED.attempt,updated_at=clock_timestamp()`,
-		api.serverID, job.ID, item.id, item.filename, status, phase, provider, code, job.Attempts)
+		api.serverID, job.ID, item.id, filename, status, phase, provider, code, job.Attempts)
 	if err == nil {
-		err = catalogEvent(ctx, tx, api.serverID, job.ID, &item.id, item.filename, phase, provider, code)
+		err = catalogEvent(ctx, tx, api.serverID, job.ID, &item.id, filename, phase, provider, code)
 	}
 	if err != nil {
 		return err
@@ -189,7 +242,7 @@ func (api *mediaAPI) catalogJobActivity(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if events {
-		rows, err := api.db.Query(ctx, `SELECT id,item_id,filename,phase,provider,code,created_at FROM panelio_media.catalog_job_events
+		rows, err := api.db.Query(ctx, `SELECT id,item_id,filename,destination_path,phase,provider,code,created_at FROM panelio_media.catalog_job_events
             WHERE server_id=$1 AND job_id=$2 AND ($3::bigint=0 OR id<$3) ORDER BY id DESC LIMIT $4`, api.serverID, id, before, limit)
 		if catalogError(w, err) {
 			return

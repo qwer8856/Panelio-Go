@@ -97,7 +97,7 @@ function renderScrapeWorkspace(data,counters){
     if(!scrapeView.selected&&data.jobs.length)return selectScrapeJob(data.jobs[0],false);if(scrapeView.selected)return loadScrapeDetail(true);resetScrapeDetail();
 }
 function selectScrapeJob(job,open=true){const changed=scrapeView.selected!==job.id;scrapeView.selected=job.id;if(changed){scrapeView.detail=null;scrapeView.itemStatus='';scrapeView.itemQuery='';scrapeView.itemOffset=0;scrapeView.before=0;scrapeView.events=[];scrapeView.expanded.clear();byId('scrape-item-search').value='';byId('scrape-follow').checked=true;byId('scrape-item-list').replaceChildren(element('p','scrape-empty','正在读取明细…'));}if(open)byId('scraping-section').classList.add('show-detail');for(const row of byId('catalog-job-list').querySelectorAll('[data-job-id]')){const selected=Number(row.dataset.jobId)===job.id;row.classList.toggle('selected',selected);row.setAttribute('aria-selected',String(selected));}return loadScrapeDetail();}
-function resetScrapeDetail(){byId('scrape-detail-title').textContent='子项进度';byId('scrape-detail-path').textContent='在左侧选择任务，查看逐个文件的处理阶段与报错';for(const id of ['scrape-detail-badge','scrape-detail-actions','scrape-detail-summary'])byId(id).replaceChildren();for(const id of ['scrape-item-tools','scrape-item-footer','scrape-log-footer'])byId(id).hidden=true;byId('scrape-detail-error').hidden=true;byId('scrape-item-list').replaceChildren(element('p','scrape-empty','尚未选择任务'));}
+function resetScrapeDetail(){byId('scrape-item-list').classList.remove('catalog-terminal');if(byId('scrape-console-tools'))byId('scrape-console-tools').hidden=true;byId('scrape-detail-title').textContent='子项进度';byId('scrape-detail-path').textContent='在左侧选择任务，查看逐个文件的处理阶段与报错';for(const id of ['scrape-detail-badge','scrape-detail-actions','scrape-detail-summary'])byId(id).replaceChildren();for(const id of ['scrape-item-tools','scrape-item-footer','scrape-log-footer'])byId(id).hidden=true;byId('scrape-detail-error').hidden=true;byId('scrape-item-list').replaceChildren(element('p','scrape-empty','尚未选择任务'));}
 async function loadScrapeDetail(silent=false){
     if(page!=='scraping'||!currentUser||!scrapeView.selected||document.hidden)return;
     const id=scrapeView.selected,identity=currentUser,version=++scrapeView.version,mode=scrapeView.mode;
@@ -115,8 +115,9 @@ async function loadScrapeDetail(silent=false){
         const scan=job.result?.error;if(scan)summary.append(element('p','muted','阶段 '+({read_root:'读取根目录',read_directory:'读取子目录',stage_files:'暂存索引',apply_index:'更新索引'}[scan.stage]||scan.stage)+(scan.folder_id?' · 目录 ID '+scan.folder_id:'')+(scan.database_code?' · 数据库代码 '+scan.database_code:'')));
         for(const key of ['items','logs'])byId('scrape-mode-'+key).setAttribute('aria-pressed',String(key===mode));
         byId('scrape-item-tools').hidden=mode!=='items'||job.kind!=='scrape';byId('scrape-item-footer').hidden=mode!=='items'||job.kind!=='scrape';byId('scrape-log-footer').hidden=mode!=='logs';
+        byId('scrape-console-tools').hidden=mode!=='logs';byId('scrape-item-list').classList.toggle('catalog-terminal',mode==='logs');
         if(mode==='items')renderScrapeItems(data,detail.counts,job);else renderScrapeEvents(data);
-        byId('scrape-detail-pane').scrollTop=scroll;restoreCatalogFocus(focused);
+        if(mode==='logs'&&byId('scrape-console-follow').checked&&!scrapeView.before){byId('scrape-item-list').scrollTop=byId('scrape-item-list').scrollHeight;}byId('scrape-detail-pane').scrollTop=scroll;restoreCatalogFocus(focused);
     }catch(error){if(version!==scrapeView.version||identity!==currentUser||page!=='scraping')return;if(error.status===401||error.status===403){showLogin(error.message);return;}byId('scrape-detail-error').hidden=false;byId('scrape-detail-error').textContent='明细暂未更新：'+error.message;}
 }
 function renderScrapeItems(data,rawCounts,job){
@@ -133,10 +134,7 @@ function renderScrapeItems(data,rawCounts,job){
     byId('scrape-item-page').textContent='第 '+(Math.floor(scrapeView.itemOffset/scrapeView.itemLimit)+1)+' 页 · '+data.total+' 条';byId('scrape-item-prev').disabled=scrapeView.itemOffset===0;byId('scrape-item-next').disabled=scrapeView.itemOffset+data.items.length>=data.total;
 }
 function renderScrapeEvents(data){
-    scrapeView.events=data.events;byId('scrape-item-list').replaceChildren(...data.events.map(event=>{
-        const row=element('article','scrape-log-entry'+(event.code?' has-error':'')),heading=element('div','scrape-file-heading');heading.append(element('strong','',scrapePhases[event.phase]||event.phase),element('time','',dateText(event.created_at)));row.append(heading);
-        if(event.filename)row.append(element('p','scrape-log-filename',event.filename));if(event.provider)row.append(element('small','muted',metadataProviderNames[event.provider]||event.provider));if(event.code)row.append(element('p','error-message',scrapeErrorText(event.code)),element('code','',event.code));return row;
-    }));if(!data.events.length)byId('scrape-item-list').append(element('p','scrape-empty','暂无执行日志。旧版本未记录的日志无法补回。'));byId('scrape-log-older').disabled=data.events.length<50;byId('scrape-log-latest').disabled=!scrapeView.before;
+    scrapeView.events=data.events;fillCatalogTerminal(byId('scrape-item-list'),data.events);byId('scrape-log-older').disabled=data.events.length<50;byId('scrape-log-latest').disabled=!scrapeView.before;
 }
 function clearScrapeWorkspace(){scrapeView.version++;scrapeView.selected=0;scrapeView.detail=null;scrapeView.jobs=[];scrapeView.events=[];scrapeView.expanded.clear();scrapeView.checked.clear();syncScrapeSelection();scrapeView.itemStatus='';scrapeView.itemQuery='';scrapeView.itemOffset=0;scrapeView.before=0;byId('scrape-search').value='';byId('scrape-item-search').value='';byId('scrape-source').value='';byId('scrape-status-tabs').replaceChildren();byId('scraping-section').classList.remove('show-detail');resetScrapeDetail();}
 setupScrapeWorkspace();

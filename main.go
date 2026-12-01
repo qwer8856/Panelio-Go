@@ -71,7 +71,10 @@ var organizedSchema string
 //go:embed scrape_activity_v17.sql
 var scrapeActivitySchema string
 
-const mediaSchemaVersion = 17
+//go:embed console_logs_v18.sql
+var consoleLogsSchema string
+
+const mediaSchemaVersion = 18
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -294,7 +297,7 @@ func migrate(ctx context.Context, db *pgxpool.Pool, serverID int64) error {
 	if version < 0 || version > mediaSchemaVersion {
 		return errors.New("unsupported media schema version")
 	}
-	steps := []string{schema, auditSchema, operationsSchema, catalogSchema, integrationsSchema, webhookAuditSchema, storageAccessSchema, configurationSchema, workflowsSchema, workspaceSchema, embySchema, embyWorkflowSchema, metadataProvidersSchema, strmGenerationSchema, classificationSchema, organizedSchema, scrapeActivitySchema}
+	steps := []string{schema, auditSchema, operationsSchema, catalogSchema, integrationsSchema, webhookAuditSchema, storageAccessSchema, configurationSchema, workflowsSchema, workspaceSchema, embySchema, embyWorkflowSchema, metadataProvidersSchema, strmGenerationSchema, classificationSchema, organizedSchema, scrapeActivitySchema, consoleLogsSchema}
 	for version < mediaSchemaVersion {
 		if _, err := tx.Exec(ctx, steps[version]); err != nil {
 			return fmt.Errorf("could not apply media migration %d: %w", version+1, err)

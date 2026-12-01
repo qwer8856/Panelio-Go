@@ -18,6 +18,7 @@ Object.assign(errorMessages,{
     strm_encryption_not_configured:'请先配置稳定的传输加密密钥，以加密保存 STRM 播放地址',strm_content_unavailable:'STRM 内容无法读取，请检查传输加密密钥是否与生成时一致'
 });
 function clearCatalogUI() {
+    if(typeof closeCatalogConsole==='function'){closeCatalogConsole();byId('catalog-console-dialog').close();byId('catalog-console-screen').replaceChildren();}
     if(typeof clearScrapeWorkspace==='function')clearScrapeWorkspace();
     catalogFolder={source:0,directory:''};catalogFolderData=null;
     catalogDialogVersion++;catalogAction = null;catalogOffset = 0;strmOffset = 0;catalogData = {libraries:[],sources:[]};
@@ -90,6 +91,7 @@ function renderSTRM(data,counters) {
         if(job.status==='queued')row.append(element('p','muted','最早执行：'+dateText(job.available_at)));
         if(job.result_code && job.result_code!=='completed')row.append(element('p','notice','任务暂未完成，可在刮削任务查看具体原因；上游限流会等待后重试。'));
         const actions=element('div','inline-actions');
+        actions.append(catalogButton('查看控制台日志','strm-log-'+job.id,()=>openCatalogConsole(job)));
         if(job.status==='completed')row.append(element('p','success-message','已保存 '+(job.result.generated||0)+' 个 STRM 到 PostgreSQL，记录 #'+job.result.export_id));
         for(const action of ({queued:['pause','cancel'],running:['pause','cancel'],paused:['resume','cancel'],failed:['retry']}[job.status]||[]))actions.append(catalogButton(({pause:'暂停',cancel:'取消',resume:'继续',retry:'重试'})[action],'strm-job-'+job.id+'-'+action,()=>catalogMutate('/api/v1/admin/catalog/jobs/'+job.id+'/control','POST',{action})));
         row.append(actions);return row;
