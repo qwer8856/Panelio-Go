@@ -45,12 +45,13 @@ cp .env.example .env
 chmod 600 .env
 mkdir -p media downloads
 # 编辑 .env，填写密码、连接串和稳定的传输加密密钥。
-docker compose -f docker-compose.yml -f docker-compose.source.yml build panelio
-docker compose -f docker-compose.yml -f docker-compose.source.yml up -d
+docker compose -f docker-compose.build.yml build panelio
+docker compose -f docker-compose.build.yml up -d
 ```
 
-`docker-compose.source.yml` 将两个应用服务统一使用本地构建的 `panelio-go:source` 镜像。
-此模式下，后文的 `docker compose` 管理命令也要带上这两个 `-f` 参数。
+`docker-compose.build.yml` 是单文件源码编排，两个应用服务统一使用本地构建的 `panelio-go:source` 镜像。
+此模式下，后文的 `docker compose` 管理命令也要带上 `-f docker-compose.build.yml`。
+原来的 `docker-compose.yml` 配合 `docker-compose.source.yml` 覆盖配置仍可使用。
 
 正式镜像发布后启动：
 
@@ -85,6 +86,7 @@ unset panelio_admin_password
 ## 1Panel 编排
 
 正式镜像尚未发布时，先在服务器克隆源码并按上面的方式构建。
+使用源码编排文件时，1Panel 实际编排目录必须包含完整仓库源码、`Dockerfile` 和 `.env`。
 若 1Panel 只接收单个编排文件，将下方编排中的两处应用镜像改成已在本机构建的 `panelio-go:source`。
 
 1. 准备上述 Compose 和 `.env`，在 1Panel 的“容器 → 编排”中创建独立编排，使用该 YAML。
