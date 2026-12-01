@@ -22,29 +22,43 @@ Google 分享单文件本地下载和挂载目录检查。Drive 变更游标、�
 
 ## Docker Compose
 
-需要 Linux amd64、Docker Engine 和 Compose V2。准备一个目录，将仓库的
-`docker-compose.yml` 与 `.env.example` 放入其中，复制后修改配置：
+需要 Linux amd64、Docker Engine 和 Compose V2。将完整仓库克隆到 `/opt/panel-go`；
+这个目录同时作为部署根目录，包含编排、环境配置、源码和每个有状态服务的数据目录：
 
 ```bash
+git clone https://github.com/qwer8856/Panelio-Go.git /opt/panel-go
+cd /opt/panel-go
 cp .env.example .env
 chmod 600 .env
-mkdir -p media downloads
+mkdir -p panelio/media panelio/downloads panelio/transfer postgres/data redis/data
+chown 65532:65532 panelio/transfer
 ```
 
-填写 PostgreSQL、Redis 的独立随机密码，并同步修改两条连接串。密码特殊字符须 URL 编码。
-`./media` 是只读媒体目录，容器 UID 65532 须能读取。`./downloads` 是 qB 完成目录的只读映射，
-不使用 qB 时可留空。也可将 Compose 中的 `./media` 改为服务器实际媒体目录，保留容器路径 `/media`。
-`/transfer` 使用独立可写卷保存 Drive 下载和续传文件，不会自动加入媒体库。
+目录用途如下：
+
+```text
+/opt/panel-go/
+├── .env
+├── docker-compose.yml
+├── Dockerfile          # Go 源码也直接位于此目录
+├── panelio/
+│   ├── media/          # 媒体文件，只读挂载
+│   ├── downloads/      # 可选 qB 完成目录，只读挂载
+│   └── transfer/       # Drive 下载和续传文件
+├── postgres/data/      # PostgreSQL 持久数据库
+└── redis/data/         # Redis 独立目录；当前配置仍使用短期内存状态
+```
+
+编辑 `/opt/panel-go/.env`，为 PostgreSQL 和 Redis 设置不同的随机密码，
+并将数据库/Redis 连接串中的密码同步替换；密码特殊字符须 URL 编码。
+媒体目录容器内路径固定为 `/media`；qB 完成目录容器内路径为 `/downloads`，
+不使用 qB 时可以留空。`/transfer` 独立可写，文件不会自动加入媒体库。
+Docker 会将 PostgreSQL 首次初始化到 `/opt/panel-go/postgres/data`。
 
 当前从源码部署时，需要克隆完整仓库，在仓库目录中准备上述 `.env`、媒体路径与稳定的传输密钥，再运行：
 
 ```bash
-git clone https://github.com/qwer8856/Panelio-Go.git
-cd Panelio-Go
-cp .env.example .env
-chmod 600 .env
-mkdir -p media downloads
-# 编辑 .env，填写密码、连接串和稳定的传输加密密钥。
+# 在 /opt/panel-go 根目录执行；先按前文填写 .env 和准备目录。
 docker compose -f docker-compose.build.yml build panelio
 docker compose -f docker-compose.build.yml up -d
 ```
@@ -52,6 +66,8 @@ docker compose -f docker-compose.build.yml up -d
 `docker-compose.build.yml` 是单文件源码编排，两个应用服务统一使用本地构建的 `panelio-go:source` 镜像。
 此模式下，后文的 `docker compose` 管理命令也要带上 `-f docker-compose.build.yml`。
 原来的 `docker-compose.yml` 配合 `docker-compose.source.yml` 覆盖配置仍可使用。
+源码在 `/opt/panel-go/` 仓库根目录，编排使用 `build.context: .`。不要把源码放进
+`/opt/panel-go/media-server/` 子目录后直接运行此 Compose，否则 Docker 构建上下文会指向错误位置。
 
 正式镜像发布后启动：
 
@@ -71,7 +87,7 @@ Redis 保存共享限频等短期状态，持久业务记录在 PostgreSQL 卷�
 ```bash
 read -r -s -p '管理员密码（12–72 个 UTF-8 字节）: ' panelio_admin_password
 printf '\n'
-printf '%s\n' "$panelio_admin_password" | docker compose run --rm --no-deps -T panelio admin-add admin
+printf '%s\n' "$panelio_admin_password" | docker compose -f docker-compose.build.yml run --rm --no-deps -T panelio admin-add admin
 unset panelio_admin_password
 ```
 
@@ -87,11 +103,12 @@ unset panelio_admin_password
 
 正式镜像尚未发布时，先在服务器克隆源码并按上面的方式构建。
 使用源码编排文件时，1Panel 实际编排目录必须包含完整仓库源码、`Dockerfile` 和 `.env`。
-若 1Panel 只接收单个编排文件，将下方编排中的两处应用镜像改成已在本机构建的 `panelio-go:source`。
+在 1Panel 中使用 `/opt/panel-go/docker-compose.yml`，`.env` 保持在 `/opt/panel-go/.env`，
+数据目录按上方结构保留。如果采用源码构建，将两个应用镜像改为本地 `panelio-go:source` 并添加构建上下文；
+或直接使用同目录的 `docker-compose.build.yml`。迁移服务和主面板共享同一镜像，不需要各自复制源码。
 
-1. 准备上述 Compose 和 `.env`，在 1Panel 的“容器 → 编排”中创建独立编排，使用该 YAML。
-   `.env` 必须放在 **1Panel 实际保存该 Compose 的目录**，媒体目录也按此位置解析；
-   如果界面支持从本地目录或文件导入，可直接使用已准备好的目录。
+1. 在 1Panel 的“容器 → 编排”中创建编排，Compose 文件目录设为 `/opt/panel-go`，
+   `.env` 也放在 `/opt/panel-go/.env`。路径以实际填写的部署根目录为准。
 2. 确认 `.env` 与媒体路径后拉取并启动。检查 PostgreSQL / Redis 健康、migrate 成功退出、
    panelio 健康；在该编排目录的终端执行上面的管理员初始化命令。
 3. 创建网站反向代理并开启 HTTPS。宿主机运行的反代可使用 `http://127.0.0.1:8097`。

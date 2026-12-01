@@ -23,9 +23,9 @@ services:
     ports:
       - "127.0.0.1:8097:8097"
     volumes:
-      - ./media:/media:ro
-      - ./downloads:/downloads:ro
-      - transfer-data:/transfer
+      - ./panelio/media:/media:ro
+      - ./panelio/downloads:/downloads:ro
+      - ./panelio/transfer:/transfer
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -51,7 +51,7 @@ services:
     env_file:
       - .env
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
@@ -65,6 +65,8 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    volumes:
+      - ./redis/data:/data
     command:
       - sh
       - -c
@@ -76,10 +78,6 @@ services:
       retries: 15
     networks:
       - backend
-
-volumes:
-  postgres-data:
-  transfer-data:
 
 networks:
   backend:
