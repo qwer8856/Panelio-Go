@@ -101,11 +101,28 @@ unset panelio_admin_password
 
 ## 1Panel 编排
 
-正式镜像尚未发布时，先在服务器克隆源码并按上面的方式构建。
-使用源码编排文件时，1Panel 实际编排目录必须包含完整仓库源码、`Dockerfile` 和 `.env`。
-在 1Panel 中使用 `/opt/panel-go/docker-compose.yml`，`.env` 保持在 `/opt/panel-go/.env`，
-数据目录按上方结构保留。如果采用源码构建，将两个应用镜像改为本地 `panelio-go:source` 并添加构建上下文；
-或直接使用同目录的 `docker-compose.build.yml`。迁移服务和主面板共享同一镜像，不需要各自复制源码。
+在 1Panel “容器 → 编排”中将编排文件设为仓库中的 `docker-compose.1panel.yml`。
+源码完整克隆到 `/opt/panel-go/source`，`.env` 必须实际存在于 `/opt/panel-go/.env`；
+1Panel 自己保存编排文件的目录可以是 `/opt/1panel/docker/compose/paneliogo`，
+因为该编排使用绝对路径加载配置、源码和数据。不要把编排 YAML 保存为 `.env`，两者是不同文件。
+
+先通过 SSH 准备源码、配置模板和目录：
+
+```bash
+mkdir -p /opt/panel-go
+git clone https://github.com/qwer8856/Panelio-Go.git /opt/panel-go/source
+cp /opt/panel-go/source/.env.example /opt/panel-go/.env
+chmod 600 /opt/panel-go/.env
+mkdir -p /opt/panel-go/panelio/media /opt/panel-go/panelio/downloads
+mkdir -p /opt/panel-go/panelio/transfer /opt/panel-go/postgres/data /opt/panel-go/redis/data
+chown 65532:65532 /opt/panel-go/panelio/transfer
+chown 70:70 /opt/panel-go/postgres/data
+chown 999:1000 /opt/panel-go/redis/data
+```
+
+如果 `/opt/panel-go/source` 已存在，先检查其内容与 Git 状态，不要再次 clone 覆盖。
+编辑 `/opt/panel-go/.env` 中的 PG/Redis 密码，并同步改好连接串后，再让 1Panel 校验编排。
+源码服务镜像使用 `/opt/panel-go/source` 构建，不要求在 1Panel 编排目录里放源码。
 
 1. 在 1Panel 的“容器 → 编排”中创建编排，Compose 文件目录设为 `/opt/panel-go`，
    `.env` 也放在 `/opt/panel-go/.env`。路径以实际填写的部署根目录为准。

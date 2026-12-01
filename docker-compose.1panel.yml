@@ -1,0 +1,94 @@
+# 1Panel layout:
+#   source: /opt/panel-go/source
+#   env:    /opt/panel-go/.env
+#   data:   /opt/panel-go/{panelio,postgres,redis}
+services:
+  migrate:
+    image: panelio-go:source
+    pull_policy: never
+    platform: linux/amd64
+    restart: "no"
+    command: ["migrate"]
+    healthcheck:
+      disable: true
+    env_file:
+      - /opt/panel-go/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+
+  panelio:
+    build:
+      context: /opt/panel-go/source
+    image: panelio-go:source
+    pull_policy: never
+    platform: linux/amd64
+    restart: unless-stopped
+    env_file:
+      - /opt/panel-go/.env
+    ports:
+      - "127.0.0.1:8097:8097"
+    volumes:
+      - /opt/panel-go/panelio/media:/media:ro
+      - /opt/panel-go/panelio/downloads:/downloads:ro
+      - /opt/panel-go/panelio/transfer:/transfer
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/panelio-media", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    networks:
+      backend:
+      web:
+        aliases:
+          - panelio-go
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file:
+      - /opt/panel-go/.env
+    volumes:
+      - /opt/panel-go/postgres/data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - backend
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    env_file:
+      - /opt/panel-go/.env
+    volumes:
+      - /opt/panel-go/redis/data:/data
+    command:
+      - sh
+      - -c
+      - test -n "$$REDIS_PASSWORD" && exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory 128mb --maxmemory-policy noeviction --save "" --appendonly no
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - backend
+
+networks:
+  backend:
+    internal: true
+  web:
+    name: panelio-go-web
