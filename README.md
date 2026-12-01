@@ -1,0 +1,278 @@
+# Panelio Go
+
+Go / PostgreSQL / Redis 媒体服务与管理后台。目标仓库：
+[qwer8856/Panelio-Go](https://github.com/qwer8856/Panelio-Go)。
+
+**当前为开发版本，Docker Hub 的 1.0.1 与 latest 尚未推送。** 数据库 schema 为 15，可按下方源码构建方式部署。
+已支持本地多媒体库、全量/增量扫描、TMDB / TVDB / 本地 NFO
+匹配与豆瓣兼容接口、STRM、Google Drive 浏览与分块下载、qB 完成上传到 Drive、Telegram Bot/Webhook 和持久通知。
+Google / qB / Telegram 的测试使用本地模拟服务；真实账号、公网 Webhook 和第三方播放器尚未联调。
+另提供数据库配置中心、访问管控、日志搜索/留存、字幕上传与关联、重复/缺集检查、
+Google 分享单文件本地下载和挂载目录检查。Drive 变更游标、云端复制、Workspace 文件导出、
+外部字幕搜索、求片/旧业务迁移、302 和完整 Emby 协议仍未完成。
+
+用户管理支持新增/编辑、条件筛选、列设置、详情、批量启停、到期、独立并发及线路授权。
+节点页支持手动接入地址增改、检测和反代配置；入口令牌验证后记录线路流量与登录。
+外部节点部署、真正的播放出口路由、独立限速/流量配额仍待接入。
+
+元数据与新生成的 STRM 按“媒体库 → 来源 → 原文件夹”归类，支持目录浏览；
+默认刮削并发可在“系统配置 → 媒体与刮削”保存，新建刮削或同步刮削 STRM 任务时也可单独指定 1–20。
+系统配置保留站点、媒体与刮削、Telegram；节点与分流、云盘管理和访问管控从侧栏进入。
+弹窗支持点击外部空白关闭，提交期间防止误关。
+
+## Docker Compose
+
+需要 Linux amd64、Docker Engine 和 Compose V2。准备一个目录，将仓库的
+`docker-compose.yml` 与 `.env.example` 放入其中，复制后修改配置：
+
+```bash
+cp .env.example .env
+chmod 600 .env
+mkdir -p media downloads
+```
+
+填写 PostgreSQL、Redis 的独立随机密码，并同步修改两条连接串。密码特殊字符须 URL 编码。
+`./media` 是只读媒体目录，容器 UID 65532 须能读取。`./downloads` 是 qB 完成目录的只读映射，
+不使用 qB 时可留空。也可将 Compose 中的 `./media` 改为服务器实际媒体目录，保留容器路径 `/media`。
+`/transfer` 使用独立可写卷保存 Drive 下载和续传文件，不会自动加入媒体库。
+
+当前从源码部署时，需要克隆完整仓库，在仓库目录中准备上述 `.env`、媒体路径与稳定的传输密钥，再运行：
+
+```bash
+git clone https://github.com/qwer8856/Panelio-Go.git
+cd Panelio-Go
+cp .env.example .env
+chmod 600 .env
+mkdir -p media downloads
+# 编辑 .env，填写密码、连接串和稳定的传输加密密钥。
+docker compose -f docker-compose.yml -f docker-compose.source.yml build panelio
+docker compose -f docker-compose.yml -f docker-compose.source.yml up -d
+```
+
+`docker-compose.source.yml` 将两个应用服务统一使用本地构建的 `panelio-go:source` 镜像。
+此模式下，后文的 `docker compose` 管理命令也要带上这两个 `-f` 参数。
+
+正式镜像发布后启动：
+
+```bash
+docker compose pull
+docker compose up -d
+docker compose ps -a
+docker compose logs --tail=100 migrate panelio
+```
+
+PostgreSQL 就绪后，`migrate` 自动执行数据库升级，成功退出后才启动应用；退出码 0 是正常状态。
+Redis 保存共享限频等短期状态，持久业务记录在 PostgreSQL 卷中。PG、Redis 不开放宿主机端口。
+应用通过内置 `healthcheck` 检查数据库版本与依赖就绪状态。
+
+第一次启动后，在 Bash 终端建立管理员。密码隐藏输入，经标准输入传给程序，不放入命令参数：
+
+```bash
+read -r -s -p '管理员密码（12–72 个 UTF-8 字节）: ' panelio_admin_password
+printf '\n'
+printf '%s\n' "$panelio_admin_password" | docker compose run --rm --no-deps -T panelio admin-add admin
+unset panelio_admin_password
+```
+
+普通原生播放账号使用同样方式将 `admin-add admin` 替换为 `user-add 用户名`。
+账号按 `PANELIO_MEDIA_SERVER_ID` 隔离，该 ID 初始化后保持固定。
+
+管理入口为 `https://你的域名/admin/`。默认只将服务发布到宿主机 `127.0.0.1:8097`，
+通过 HTTPS 反代访问，反代保留正确的 Host；Cookie 默认 Secure。仅本机 HTTP 验证时才设置
+`PANELIO_MEDIA_COOKIE_SECURE=false`。需要真实来源 IP 时，填入实际受控反代的 CIDR，
+不要将整个互联网设置为可信代理。
+
+## 1Panel 编排
+
+正式镜像尚未发布时，先在服务器克隆源码并按上面的方式构建。
+若 1Panel 只接收单个编排文件，将下方编排中的两处应用镜像改成已在本机构建的 `panelio-go:source`。
+
+1. 准备上述 Compose 和 `.env`，在 1Panel 的“容器 → 编排”中创建独立编排，使用该 YAML。
+   `.env` 必须放在 **1Panel 实际保存该 Compose 的目录**，媒体目录也按此位置解析；
+   如果界面支持从本地目录或文件导入，可直接使用已准备好的目录。
+2. 确认 `.env` 与媒体路径后拉取并启动。检查 PostgreSQL / Redis 健康、migrate 成功退出、
+   panelio 健康；在该编排目录的终端执行上面的管理员初始化命令。
+3. 创建网站反向代理并开启 HTTPS。宿主机运行的反代可使用 `http://127.0.0.1:8097`。
+   若 1Panel OpenResty 在容器中，将它接入 `panelio-go-web` 网络，再使用
+   `http://panelio-go:8097`。可在容器网络设置中接入，或执行以下命令（替换真实容器名）：
+
+   ```bash
+   docker network connect panelio-go-web 实际OpenResty容器名
+   ```
+
+   OpenResty 容器重新创建后需核对网络连接。容器内的 `127.0.0.1` 指向自身，不能用它代替应用容器。
+4. 访问 `/admin/` 登录。修改 `.env` 后重新创建对应容器；仅点击重启不会重新注入环境变量。
+
+## 更新、备份与代理
+
+Compose 默认固定 `gongjuren8856/panelio-go:1.0.1`。使用滚动版本时，将文件中两处应用镜像
+一起改为 `gongjuren8856/panelio-go:latest`。正式更新前备份 PostgreSQL、`.env` 和媒体文件：
+
+```bash
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > panelio-backup.dump
+docker compose pull
+docker compose up -d --force-recreate
+```
+
+升级不需要清空数据库或删除数据卷。回退涉及结构升级时，须同时恢复对应版本的数据库与配置备份。
+
+HTTP/HTTPS 与 SOCKS5 代理示例位于 `.env.example`，通过 Compose 的 `env_file` 注入。
+宿主机代理使用 `host.docker.internal`；其他机器使用容器可达地址。Google IP 优选默认关闭，
+开启后只优化下载连接，不增加账号/API 额度；配置代理时继续使用代理路径。
+
+## Google Drive、qBittorrent 与 Telegram
+
+### Google Drive
+
+首次部署先设置稳定的 32 字节 `PANELIO_MEDIA_TRANSFER_KEY` 和 `/transfer` 可写目录：
+
+```bash
+openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'
+```
+
+将命令输出填入 `.env`。密钥通过 AES-GCM 加密 Drive resumable session URL 和“存储接入”页面保存的
+Google Drive / qBittorrent 凭据。密钥不会存进数据库；备份 `.env` 时必须保留，轮换后旧凭据和上传会话无法解密。
+
+登录后台“存储接入”，填写 Google OAuth Client ID、Client Secret、Refresh Token，并可选设置默认目标文件夹 ID，
+然后保存并测试连接。Client Secret 与 Refresh Token 加密后保存到 PostgreSQL；重新打开页面不会回显密钥，
+留空表示保留现有值。部署环境变量仍可作为初始配置；首次保存到数据库后，该提供者的数据库配置优先。
+
+“存储接入”可配置和测试云盘凭据；“集成配置”可搜索授权账号或指定目录下的 Drive 项，“存储任务”可下载文件至 `/transfer`。
+下载采用 8 MiB Range 分块、MD5 校验、同目录原子发布和任务级恢复文件，不覆盖已有目标。
+Drive Workspace 原生文件目前不能导出，文件夹导航、共享项解析、复制和 changes cursor 尚未接入。
+下载完成后仍需管理员自行决定如何移动或入库；Panelio 不会自动删除 Drive 源文件。
+
+### qBittorrent
+
+将 `PANELIO_MEDIA_QB_COMPLETED_ROOT` 设为 `/downloads`，把 qB 的完成目录对应宿主路径以只读方式挂载到 `/downloads`。
+qB Web API 返回的 `content_path`
+必须与 Panelio 容器中映射后的路径一致；不能只挂载宿主路径而忽略 qB 容器内路径映射。
+
+在“存储接入”填写 qB Web API 地址、用户名和密码，保存后测试连接。完成目录必须已经通过 Compose 只读挂载，
+网页不能扩大容器可访问的文件系统范围。
+
+如果 qB 在另一个 Docker 容器中，把两个容器连接到同一可达网络，并在 `PANELIO_MEDIA_QB_URL`
+使用 qB 服务名和 Web API 端口。qB 在宿主机时可使用 `http://host.docker.internal:端口`。
+调度中心的“qB 完成文件同步”默认每 30 秒运行，可修改间隔/Cron 或停用；每轮最多新建 500 个文件任务，按 torrent hash + 相对路径去重，
+不会因重复扫描占满每轮额度。上传前核对本地大小与修改时间，传输时核对 MD5，Drive 端再核对 ID、大小和 MD5。
+成功后保留原种子及下载文件；不自动删除、不改 qB 状态。下载源必须是本地只读挂载目录。
+
+### Telegram Bot
+
+配置 `PANELIO_MEDIA_TG_BOT_TOKEN`、至少 16 个允许字符的 `PANELIO_MEDIA_TG_WEBHOOK_SECRET`，
+以及逗号分隔的数字 `PANELIO_MEDIA_TG_CHAT_IDS`。要接收 Webhook，另需配置公开 HTTPS
+`PANELIO_MEDIA_PUBLIC_URL` 并让反代把 `/api/v1/integrations/telegram/webhook` 转发到应用。
+
+也可在后台“Telegram Bot”直接填写并加密保存上述凭据；环境变量作为缺少数据库记录时的默认值。
+先点“测试已保存配置”确认 Bot 和 allowlist 可读，再点击“注册 Webhook”并在确认框继续。
+注册会把当前 Bot Webhook 切换至 Panelio，保留待处理更新；检查结果会显示注册状态和待处理数量。
+允许群组/私聊中的 `/status`、`/jobs`、`/start`、`/help` 是只读命令；群组中支持 `/jobs@BotName`。
+文件任务完成和最终失败会通过 PostgreSQL 持久通知发件箱发送到 allowlist。Webhook 校验 Telegram secret header，
+并按 update ID 去重。Bot 命令不能控制文件、账号或计划任务。
+
+以上操作会访问已配置的 Google、qB、Telegram 服务。不要在生产面板上用测试数据验证；先使用专用 OAuth、测试 qB 和测试群组。
+本地自动化测试使用模拟 HTTPS/API 服务，不发送真实消息，也没有验证真实凭据、群组权限或公网回调。
+
+## 媒体库、刮削与 STRM
+
+媒体管理中先新建媒体库，再添加本地来源。“.” 表示容器 `/media` 根目录，`Movies` 等路径
+表示其中的子目录；不接受绝对路径、越界路径或媒体根目录外的目录。来源目录保持固定，
+变更目录时添加新来源并扫描，确认后停用旧来源。重叠来源共享文件 ID、观看进度和刮削资料。
+
+全量扫描重新核对完整目录；增量扫描同样遍历目录，但只改写新增或变化的记录，按大小和
+修改时间判断变化。扫描成功后才处理消失文件，读取失败整次回滚；同路径重新出现保留 ID，
+改名按消失与新增处理。尚未实现文件系统事件监听、同大小同时间内容变化检测或大规模压测。
+调度中心可分别配置全部已启用本地来源的全量或增量扫描；单来源也可手动执行。
+
+在“系统配置”填写 TMDB API 读取访问令牌并启用；凭据用相同传输密钥加密保存，留空保留原值。
+也可通过 `.env` 的 `PANELIO_MEDIA_TMDB_TOKEN` 提供初始值，再重新创建容器。
+在“刮削任务”选择媒体库创建任务。影视与季集资料存 PostgreSQL；海报路径保存在数据库，
+页面从 TMDB 图片服务读取海报，图片正文尚未缓存。自动匹配要求唯一的名称/年份结果，
+歧义保留待确认，可在文件卡片指定 TMDB ID。人工匹配有版本检查并锁定，自动刮削不覆盖。
+搜索缓存一天，作品/单集资料缓存 30 天；请求节流，遇到限流遵守 Retry-After 和共享冷却。
+任务可暂停、继续、取消或失败后重试；刮削按已提交媒体项保存进度，扫描重新执行完整事务。
+
+STRM 需要在“系统配置”保存公开 HTTPS 地址；也可用 `PANELIO_MEDIA_PUBLIC_URL` 提供部署默认值。
+在“STRM 管理”选择媒体库、普通播放账号 ID（见用户管理）与 1–30 天有效期，生成后自动存入
+PostgreSQL，无需下载。可勾选“生成前同步刮削”，沿用默认来源顺序或为本次任务单独选择。
+后台先补充未匹配资料，再将 STRM 内容及文件名、来源媒体 ID、授权归属和生成记录入库；
+已有匹配和人工锁定资料复用，无法唯一匹配的文件保留原名，标为待确认。
+任务支持暂停、继续、取消和重试；页面关闭仍继续运行，上游限流沿用共享冷却和重试。
+
+STRM 内容包含本面板专用播放地址，用稳定的 `PANELIO_MEDIA_TRANSFER_KEY` 加密保存，
+授权校验仍使用凭证哈希；数据库、传输密钥和配置需要一起备份。普通列表和“查看文件”不返回播放凭证。
+有效期从后台生成完成时计算，绑定服务器、媒体库和账号；停用/到期/撤销后拒绝后续请求，
+已经发送的媒体内容无法收回，正在进行的请求尚不即时断流。到期后需重新生成授权。
+
+ZIP 只作为可选导出，重复导出复用同一批已保存的 STRM 和授权，不触发刮削或新增授权。
+可选保存 NFO 快照并随 ZIP 导出同名 NFO；不下载海报、不写回原媒体目录。
+面板自身播放使用数据库中的媒体资料和播放接口，外部 Emby/Jellyfin 如需扫描文件目录，
+才需要将导出的 `.strm` / `.nfo` 放入其媒体目录。尚未提供自动落盘或 WebDAV 虚拟目录。
+旧版已创建的 ZIP 授权仍可播放/撤销，但没有保存 STRM 内容，需要重新生成才能在数据库管理文件。
+
+STRM 内含专用播放凭证，应妥善保存。反代访问日志也应省略查询串，例如 Nginx 使用
+`$request_method $uri $server_protocol`，不要记录含参数的 `$request` 或 `$request_uri`。
+反代 Host 使用 `$host`，保留 Range 与原始文件流式响应。当前验证为 HTTP 原文件播放，
+尚未完成外部播放器实机、转码及 Emby 协议字幕兼容验收。
+
+## 页面配置与运维
+
+“系统配置”中的站点、媒体刮削、存储与下载、Telegram、节点与播放、访问管控均在同页右侧配置，
+左侧分类菜单始终保留。切换分类会保留当前文档内的未提交草稿；离开系统配置或退出登录后清理。
+存储连接可直接在右侧编辑，也保留独立云盘管理页的账号弹窗。
+
+“Telegram Bot”可填写 Token、Webhook Secret 和允许的数字 Chat ID，密钥用部署的传输密钥加密。
+保存只改变本地配置；“测试已保存配置”读取 Bot/群组权限，“注册 Webhook”才将该 Bot 接收入口指向面板。
+公开 HTTPS 地址须已保存，反代保留正确 Host，不允许通过任意转发头绕过域名校验。
+存在待发送通知时先完成通知，再更换 Bot 配置，避免通知被转送到其他身份。
+
+“访问管控”设置禁止客户端片段、允许线路标识、禁止来源 CIDR、强制 Range 和每用户活动文件传输上限。
+这些规则对普通账号和 STRM 的新请求执行；管理员保留管理与诊断能力。并发单位是文件请求，
+播放器可能同时打开多条 Range 请求；当前不提供设备身份、严格月流量配额、限速或即时断流。
+
+“字幕中心”上传 1 MiB 以内 UTF-8 SRT/VTT/ASS 并关联媒体 ID，内容和校验和保存在 PostgreSQL，
+可鉴权下载、去重或移除记录。没有自动访问外部字幕服务，也没有写入只读原媒体目录。
+“媒体整理”只读列出相同刮削来源及作品/季集的版本候选与最高已收录集数以内的缺集；不会自动删文件，
+结果不能当作整季完整性或相同文件内容的证明。
+
+“分享转存”只接收 Google Drive 单文件链接/ID，使用当前 OAuth 权限核对，加入本地下载队列；
+不变更远端分享权限，不支持整个分享文件夹或云端复制。“文件运维”只读检查已经挂载的三个目录。
+“系统日志”支持事件代码、级别、组件和时间检索；留存策略只清理运行日志，不删除安全审计和流量记录。
+调度中心可配置 qB 完成同步与日志清理的间隔/Cron/启停。数据库保存的配置优先于环境默认值；
+数据库清空或停用的集成不会因重启而自动重新启用。
+
+## 刮削来源与 Google 播放
+
+“系统配置 → 媒体与刮削”可设置 TMDB、TVDB、豆瓣兼容接口与本地 NFO。
+默认仍为 TMDB；单选只查询该来源，多选按上下箭头设置的顺序回退，找到唯一匹配后停止。
+“新建刮削任务”可覆盖本次任务的来源和顺序；没有配置的来源不能提交。
+歧义留待人工确认，限流遵守 Retry-After 并缓存冷却，搜索结果缓存一天，匹配资料存 PostgreSQL。
+不同来源的资源 ID 分开保存，TMDB 手动匹配入口继续只接受真正的 TMDB ID。
+
+- TMDB 使用读取访问令牌；可自定义 HTTPS API 基址，默认 `https://api.themoviedb.org/3`。
+  地址填写到 `/3`，不包含 `/search`、查询参数或凭据；TLS 证书正常校验，凭据不跟随重定向。
+- TVDB 使用自己的官方 v4 API Key 及按账号授权要求提供的订阅 PIN；默认
+  `https://api4.thetvdb.com/v4`。通过 `/login` 取得 Bearer token，再查询电影、剧集和单集。
+- 豆瓣需要运营者提供有访问权限的 HTTPS 兼容接口；未内置匿名抓取或未经核验的第三方地址。
+  Token 可选，设置时通过 `Authorization: Bearer` 发送。接口契约：
+  `GET /movie/search?q=名称&count=50` 返回
+  `{"subjects":[{"id":"123","title":"片名","original_title":"原名","year":"2024","type":"movie"}]}`；
+  `GET /movie/subject/123` 返回
+  `{"id":"123","title":"片名","type":"movie","summary":"简介","year":"2024","genres":["剧情"]}`。
+  `type` 必须为 `movie` 或 `tv`，ID 为正整数的字符串。没有可用接口不代表已接通豆瓣官方服务。
+- NFO 读取只读媒体挂载内同名 `.nfo`，电影也尝试同目录的 `movie.nfo`；
+  支持 `movie` 与带明确季集的 `episodedetails`，读取标题、简介、类型和外部 ID。
+  单个文件最多 1 MiB，拒绝 DTD/外部实体；不执行 NFO 中的 URL、不自动写回原文件。
+  此来源仅处理本地旁挂 NFO，Google 云端 NFO 尚不下载解析。
+
+Google Drive 在“云盘管理”保存 OAuth Client ID / Secret / Refresh Token 后，
+点击“识别个人盘 / 共享盘”核对当前目录和有权限的共享盘。个人空间、共享云端硬盘与他人共享目录
+分开识别；无法确定所有者时显示待确认。媒体库来源填写文件夹 ID，可使用共享盘的根 ID 或子目录 ID。
+共享盘扫描使用 `corpora=drive` 及 `driveId`；扫描遇到不完整搜索或权限错误时保留原有索引。
+当前“增量”仍遍历目录并对账，尚未接入 Drive Changes API，不能作为低调用量变更游标扫描。
+
+云端文件扫描入库后，原生/Emby 兼容路由可通过服务端 OAuth 分块代理读取原始视频；
+不要求先下载整个文件，也不创建操作系统 FUSE 挂载，不是 302 直连。
+同一媒体库可导出 STRM，STRM 访问继续经过面板的授权、线路规则与流量统计。
+本地模拟验证覆盖 Range / HEAD / 上游拒绝 / STRM 撤销与 Google 文件名自动刮削；
+真实账号权限、配额、带宽及具体播放器解码能力仍需真实环境联调，无转码兜底。

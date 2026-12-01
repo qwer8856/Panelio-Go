@@ -1,0 +1,10 @@
+services:
+  migrate:
+    image: panelio-go:source
+    pull_policy: never
+
+  panelio:
+    image: panelio-go:source
+    pull_policy: never
+    build:
+      context: .

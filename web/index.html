@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panelio · 媒体管理</title>
+  <link rel="stylesheet" href="/admin/style.css">
+  <link rel="stylesheet" href="/admin/workspace.css">
+  <script defer src="/admin/app.js"></script>
+  <script defer src="/admin/operations-ui.js"></script>
+  <script defer src="/admin/catalog-ui.js"></script>
+  <script defer src="/admin/integrations-ui.js"></script>
+  <script defer src="/admin/modules-ui.js"></script>
+  <script defer src="/admin/workspace-ui.js"></script>
+  <script defer src="/admin/workspace-pages.js"></script>
+</head>
+<body>
+  <svg class="symbol-library" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-media" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4Z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 6"/></symbol>
+    <symbol id="i-tasks" viewBox="0 0 24 24"><path d="m3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20l2 2 4-4m3 2h9"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.9"/></symbol>
+    <symbol id="i-disk" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 15l4-5 4 2 4-7"/></symbol>
+    <symbol id="i-node" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M15 6.5h3M15 17.5h3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+  </svg>
+  <main id="login" class="login-screen">
+    <form id="login-form" class="login-card">
+      <span class="brand-mark" aria-hidden="true">P</span>
+      <h1>Panelio</h1>
+      <p class="muted">登录媒体管理后台</p>
+      <label>用户名<input id="username" name="username" required maxlength="128" autocomplete="username"></label>
+      <label>密码<input id="password" name="password" required type="password" maxlength="72" autocomplete="current-password"></label>
+      <p id="login-message" role="alert" class="error-message"></p>
+      <button class="button primary" type="submit">登录</button>
+    </form>
+  </main>
+  <div id="workspace" class="workspace" hidden>
+    <button id="sidebar-shade" class="sidebar-shade" aria-label="收起导航" hidden></button>
+    <aside id="sidebar" class="sidebar" aria-label="主导航">
+      <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">P</span><strong>Panelio</strong></a>
+      <nav aria-label="主导航分类">
+        <button class="nav-group" aria-expanded="true" aria-controls="nav-overview">概览</button><div id="nav-overview">
+          <a href="#overview" data-page="overview"><svg><use href="#i-grid"/></svg><span>仪表盘</span></a>
+          <a href="#reports" data-page="reports"><svg><use href="#i-chart"/></svg><span>播放报表</span></a>
+        </div>
+        <button class="nav-group" aria-expanded="true" aria-controls="nav-media">媒体与资源</button><div id="nav-media">
+          <a href="#media" data-page="media"><svg><use href="#i-disk"/></svg><span>媒体管理</span></a>
+          <a href="#organization" data-page="organization"><svg><use href="#i-wand"/></svg><span>媒体整理</span></a>
+          <a href="#subtitles" data-page="subtitles"><svg><use href="#i-subtitle"/></svg><span>字幕中心</span></a>
+          <a href="#subscriptions" data-page="subscriptions"><svg><use href="#i-sparkles"/></svg><span>求片订阅</span></a>
+          <a href="#shares" data-page="shares"><svg><use href="#i-share"/></svg><span>分享转存</span></a>
+        </div>
+        <button class="nav-group" aria-expanded="true" aria-controls="nav-storage">存储与节点</button><div id="nav-storage">
+          <a href="#nodes" data-page="nodes"><svg><use href="#i-node"/></svg><span>节点与分流</span></a>
+          <a href="#access" data-page="access"><svg><use href="#i-cloud"/></svg><span>云盘管理</span></a>
+          <a href="#storage" data-page="storage"><svg><use href="#i-tasks"/></svg><span>存储任务</span></a>
+          <a href="#scraping" data-page="scraping"><svg><use href="#i-scan"/></svg><span>刮削任务</span></a>
+          <a href="#files" data-page="files"><svg><use href="#i-folder"/></svg><span>文件运维</span></a>
+        </div>
+        <button class="nav-group" aria-expanded="true" aria-controls="nav-users">用户与播放</button><div id="nav-users">
+          <a href="#users" data-page="users"><svg><use href="#i-users"/></svg><span>用户管理</span></a>
+          <a href="#cloudplayback" data-page="cloudplayback"><svg><use href="#i-route"/></svg><span>网盘 302</span></a>
+          <a href="#control" data-page="control"><svg><use href="#i-shield"/></svg><span>访问管控</span></a>
+          <a href="#security" data-page="security"><svg><use href="#i-audit"/></svg><span>安全审计</span></a>
+        </div>
+        <button class="nav-group" aria-expanded="true" aria-controls="nav-system">系统管理</button><div id="nav-system">
+          <a href="#tasks" data-page="tasks"><svg><use href="#i-clock"/></svg><span>调度中心</span></a>
+          <a href="#logs" data-page="logs"><svg><use href="#i-file"/></svg><span>系统日志</span></a>
+          <a href="#settings" data-page="settings"><svg><use href="#i-settings"/></svg><span>系统配置</span></a>
+        </div>
+      </nav>
+      <a href="#portal" class="portal-link" data-page="portal"><svg><use href="#i-compass"/></svg><span>用户门户</span><span aria-hidden="true">↗</span></a>
+      <div class="sidebar-footer"><span id="server-label"></span><span>媒体服务</span></div>
+    </aside>
+    <div class="main-shell">
+      <header class="topbar">
+        <button id="menu-toggle" class="icon-button menu-toggle" aria-label="展开导航" aria-expanded="false" aria-controls="sidebar"><svg><use href="#i-menu"/></svg></button>
+        <div class="breadcrumb"><span id="breadcrumb-section">概览</span><span aria-hidden="true">›</span><strong id="breadcrumb-title">仪表盘</strong></div>
+        <button id="quick-jump" class="quick-jump" aria-label="快速跳转"><svg><use href="#i-search"/></svg><span>快速跳转…</span><kbd>Ctrl K</kbd></button>
+        <div class="account"><span class="account-avatar" aria-hidden="true">P</span><span id="account-name"></span><button id="logout" class="button small">退出</button></div>
+      </header>
+      <div class="page-heading">
+        <div><h1 id="page-title">仪表盘</h1><p id="page-description" class="muted"></p></div>
+        <div class="heading-actions"><span id="updated-at" class="muted"></span><button id="refresh" class="button"><svg><use href="#i-refresh"/></svg>刷新</button><button id="scan" class="button primary"><svg><use href="#i-refresh"/></svg>扫描媒体库</button></div>
+      </div>
+      <main id="content" class="content" tabindex="-1">
+        <p id="notice" class="notice" role="status" hidden></p>
+        <div id="summary" class="summary-grid"></div>
+        <section id="shares-section" hidden><article class="card"><div class="card-header"><div><h2>Google Drive 分享文件</h2><p class="muted">仅解析当前 OAuth 账号可访问的单个文件；下载到本地传输目录</p></div></div><form id="share-form" class="module-filter"><label>分享链接或文件 ID<input id="share-link" required maxlength="2048" placeholder="https://drive.google.com/file/d/文件ID/view"></label><button id="share-resolve" class="button primary" type="submit">解析文件</button></form><div id="share-result" class="card-body"></div></article></section>
+        <section id="files-section" hidden><article class="card"><div class="card-header"><div><h2>目录与挂载检查</h2><p class="muted">只读查看已挂载的媒体、传输和 qB 完成目录</p></div></div><form id="files-filter" class="module-filter"><label>挂载目录<select id="files-root"><option value="media">媒体目录</option><option value="transfer">传输目录</option><option value="downloads">qB 完成目录</option></select></label><label>相对路径<input id="files-path" value="." required maxlength="2048"></label><button class="button" type="submit">读取目录</button><button id="files-up" class="button" type="button">上级目录</button></form><div id="operation-file-list" class="card-body"></div><div class="pagination"><button id="files-prev" class="button small" type="button">上一页</button><span id="files-page" class="muted"></span><button id="files-next" class="button small" type="button">下一页</button></div></article></section>
+        <section id="organization-section" hidden><div class="report-columns"><article class="card"><div class="card-header"><div><h2>重复版本候选</h2><p class="muted">相同 TMDB 身份的多个版本，仅检查，不自动删除</p></div></div><div id="organization-duplicates" class="card-body"></div></article><article class="card"><div class="card-header"><div><h2>已收录范围缺集</h2><p class="muted">检测第 1 集至最高已收录集数，不代表整季完整性</p></div></div><div id="organization-gaps" class="card-body"></div></article></div></section>
+        <section id="subtitles-section" hidden><article class="card"><div class="card-header"><div><h2>字幕关联与下载</h2><p class="muted">UTF-8 SRT / VTT / ASS，单文件最多 1 MiB，保存到 PostgreSQL 并关联媒体</p></div><button id="subtitle-add" class="button primary" type="button">上传字幕</button></div><div id="subtitle-list" class="card-body"></div><div class="pagination"><button id="subtitle-prev" class="button small" type="button">上一页</button><span id="subtitle-page" class="muted"></span><button id="subtitle-next" class="button small" type="button">下一页</button></div></article></section>
+        <section id="control-section" hidden><article class="card"><div class="card-header"><div><h2>播放访问策略</h2><p class="muted">普通账号与 STRM 共享这些规则；管理员可继续管理和诊断</p></div></div><form id="control-form" class="access-form"></form></article></section>
+        <section id="telegram-section" hidden><article class="card"><div class="card-header"><div><h2>Telegram Bot 配置</h2><p class="muted">允许的群组 / 私聊接收文件任务通知，支持 /status 和 /jobs</p></div></div><form id="telegram-form" class="access-form"></form></article></section>
+        <section id="settings-section" hidden><div class="access-layout"><article class="card"><div class="card-header"><h2>系统设置</h2></div><form id="system-form" class="access-form"></form></article><article class="card"><div class="card-header"><h2>TMDB 刮削配置</h2></div><form id="tmdb-form" class="access-form"></form></article></div></section>
+        <section id="logs-section" hidden><article class="card"><div class="card-header"><div><h2>系统运行日志</h2><p class="muted">记录后台执行失败与访问拒绝；登录详情见安全审计</p></div><button id="logs-cleanup" type="button" class="button">按留存天数清理</button></div><form id="logs-filter" class="module-filter"><label>级别<select name="level"><option value="">全部</option><option value="info">信息</option><option value="warning">警告</option><option value="error">错误</option></select></label><label>组件<input name="component" placeholder="例如 storage_execution" maxlength="80"></label><label>事件代码<input name="q" placeholder="搜索代码" maxlength="128"></label><button class="button" type="submit">查询</button></form><div id="system-log-list" class="card-body"></div><div class="pagination"><button id="logs-prev" class="button small" type="button">上一页</button><span id="logs-page" class="muted"></span><button id="logs-next" class="button small" type="button">下一页</button></div></article></section>
+        <section id="overview-section">
+          <section class="dashboard-hero">
+            <div class="hero-top"><div id="health-chips" class="health-chips"></div><div id="dashboard-range" class="segmented" aria-label="统计时间范围"><button data-range="24h">24h</button><button data-range="7d" aria-pressed="true">近 7 天</button><button data-range="30d">近 30 天</button></div></div>
+            <div class="hero-heading"><div><h2>实时运行态势</h2><p id="live-caption" class="muted"></p></div><div class="inline-actions"><a class="button small" href="#reports">深度报表 <span aria-hidden="true">↗</span></a><a class="button small" href="#security">安全审计 <span aria-hidden="true">↗</span></a></div></div>
+            <div id="overview-kpis" class="summary-grid"></div>
+          </section>
+          <div class="dashboard-grid">
+            <article class="card trend-panel"><div class="card-header"><div><h2>播放与流量态势</h2><p id="trend-caption" class="muted"></p></div><div id="trend-tabs" class="segmented" aria-label="趋势指标"><button data-metric="requests" aria-pressed="true">播放请求</button><button data-metric="bytes">流量</button><button data-metric="users">活跃用户</button></div></div><div id="dashboard-chart" class="chart"></div><div class="chart-legend"><span>● 完整周期</span><span class="current-period-key">┄ 当前周期进行中</span></div><div class="chart-footer"><span>实际发送字节 · 每 30 秒刷新，传输期间每 3 秒刷新</span><a href="#reports">完整报表 →</a></div></article>
+            <div class="dashboard-right"><article class="card"><div class="card-header"><h2>内置节点运行态势</h2><a href="#nodes">节点管理 →</a></div><div id="overview-nodes" class="card-body"></div></article><article class="card"><div class="card-header"><h2>存储与实时传输引擎</h2><svg class="muted"><use href="#i-cloud"/></svg></div><div class="card-body storage-overview"><strong>本地磁盘</strong><p id="local-storage-caption" class="muted"></p><div class="connection-pending"><span class="badge">Google Drive 未配置</span><p class="muted">连接云盘后查看上传、下载与复制任务</p></div></div></article></div>
+            <article class="card"><div class="card-header"><div><h2>当前传输</h2><p class="muted">当前受控服务的文件读取会话</p></div><a href="#nodes?live=1">用户会话 →</a></div><div id="overview-live" class="card-body"></div></article>
+            <article class="card"><div class="card-header"><div><h2>内容热度与客户端生态</h2><p class="muted">按成功媒体请求统计</p></div><div class="segmented" aria-label="热度与客户端切换"><button data-popularity="hot" aria-pressed="true">热播榜</button><button data-popularity="clients" aria-pressed="false">播放器</button></div></div><div id="overview-hot" class="card-body"></div></article>
+            <article class="card"><div class="card-header"><h2>待处理事项</h2><span class="muted">按实际状态汇总</span></div><div id="overview-issues" class="card-body"></div></article>
+            <article class="card"><div class="card-header"><h2>任务动态</h2><div class="inline-actions"><button id="routine-toggle" class="button small" aria-pressed="false">展开巡检记录</button><a href="#tasks">调度中心 →</a></div></div><div id="recent-jobs" class="card-body"></div></article>
+            <article class="card library-health"><div class="card-header"><div><h2>媒体库健康矩阵</h2><p class="muted">当前已接入的媒体来源</p></div><a href="#media">媒体管理 →</a></div><div id="catalog-overview" class="card-body"></div></article>
+          </div>
+        </section>
+        <section id="reports-section" class="card" hidden><div class="card-header"><div><h2>流量与播放请求趋势</h2><p class="muted">观看时长待接入播放器会话后统计</p></div><select id="report-range" aria-label="报表时间范围"><option value="24h">近 24 小时</option><option value="7d" selected>近 7 天</option><option value="30d">近 30 天</option></select></div><div id="report-chart" class="chart"></div><div class="chart-legend"><span>● 完整周期</span><span class="current-period-key">┄ 当前周期进行中</span></div><div class="report-columns"><div><h2>热门内容</h2><div id="report-hot"></div></div><div><h2>客户端分布</h2><div id="report-clients"></div></div></div></section>
+        <section id="media-section" class="card" hidden>
+          <div class="card-header"><h2>媒体库与来源</h2><div class="inline-actions"><button id="library-add" class="button small">新建媒体库</button><button id="source-add" class="button small">添加本地来源</button></div></div>
+          <div id="library-list" class="catalog-library-grid card-body"></div>
+          <div class="card-header"><label class="search-label"><span class="visually-hidden">搜索媒体</span><input id="media-search" type="search" placeholder="搜索媒体名称…" maxlength="200"></label><span id="media-count" class="muted"></span></div>
+          <div class="card-body inline-actions"><label>媒体库 <select id="media-library"><option value="">全部媒体库</option></select></label><label>刮削状态 <select id="media-state"><option value="">全部状态</option><option value="unmatched">未匹配</option><option value="pending">处理中</option><option value="matched">已匹配</option><option value="review">待人工确认</option><option value="failed">失败</option></select></label></div>
+          <div id="media-list" class="media-grid"></div>
+          <div class="list-footer"><button id="media-prev" class="button small">上一页</button><span id="media-page"></span><button id="media-next" class="button small">下一页</button></div>
+        </section>
+        <section id="scraping-section" hidden><article class="card"><div class="card-header"><div><h2>刮削任务</h2><p id="tmdb-caption" class="muted"></p></div><button id="scrape-add" class="button primary">新建刮削任务</button></div><div class="card-body inline-actions"><label>状态 <select id="catalog-job-status"><option value="">全部状态</option><option value="queued">排队</option><option value="running">运行中</option><option value="paused">已暂停</option><option value="completed">已完成</option><option value="failed">失败</option><option value="cancelled">已取消</option></select></label><label>类型 <select id="catalog-job-kind"><option value="">扫描与刮削</option><option value="scrape">刮削</option><option value="scan_full">全量扫描</option><option value="scan_incremental">增量扫描</option></select></label></div><div id="catalog-job-list" class="card-body"></div><div class="list-footer"><button id="catalog-job-prev" class="button small">上一页</button><span id="catalog-job-page"></span><button id="catalog-job-next" class="button small">下一页</button></div></article></section>
+        <section id="strm-section" hidden><article class="card"><div class="card-header"><div><h2>STRM 生成与播放授权</h2><p class="muted">可同步刮削并将 STRM 保存数据库，无需下载；ZIP 仅作为可选导出。</p></div><button id="strm-add" class="button primary">生成 STRM</button></div><div id="strm-list" class="card-body"></div><div class="list-footer"><button id="strm-prev" class="button small">上一页</button><span id="strm-page"></span><button id="strm-next" class="button small">下一页</button></div></article></section>
+        <section id="access-section" class="access-layout" hidden>
+          <article class="card"><div class="card-header"><div><h2>本地磁盘</h2><p class="muted">容器挂载状态</p></div><span id="access-local-status" class="badge"></span></div><dl class="access-paths card-body"><dt>媒体根目录</dt><dd id="access-media-root"></dd><dt>传输目录</dt><dd id="access-transfer-root"></dd><dt>qB 完成目录</dt><dd id="access-qb-root"></dd><dt>凭据加密</dt><dd id="access-encryption"></dd></dl></article>
+          <article class="card access-provider"><div class="card-header"><div><h2>Google Drive</h2><p class="muted">OAuth 连接</p></div><span id="access-drive-status" class="badge"></span></div><form id="drive-access-form" class="access-form">
+            <label>OAuth Client ID<input id="drive-access-client-id" name="client_id" maxlength="256" autocomplete="off"></label>
+            <label>Client Secret<input id="drive-access-client-secret" name="client_secret" type="password" maxlength="512" autocomplete="new-password"></label>
+            <label>Refresh Token<input id="drive-access-refresh-token" name="refresh_token" type="password" maxlength="2048" autocomplete="new-password"></label>
+            <label>默认目标文件夹 ID<input id="drive-access-folder-id" name="folder_id" maxlength="200" autocomplete="off"></label>
+            <div class="access-actions"><label class="access-enabled"><input id="drive-access-enabled" type="checkbox">启用连接</label><div class="inline-actions"><button id="drive-access-check" class="button small" type="button">测试连接</button><button class="button primary small" type="submit">保存</button></div></div>
+            <div class="inline-actions"><button id="drive-access-reload" class="button small" type="button">重新读取</button><button id="drive-access-reset" class="button small" type="button">恢复部署配置</button></div>
+            <p id="drive-access-message" class="muted" role="status"></p>
+          </form></article>
+          <article class="card access-provider"><div class="card-header"><div><h2>qBittorrent</h2><p class="muted">完成任务上传到 Google Drive</p></div><span id="access-qb-status" class="badge"></span></div><form id="qb-access-form" class="access-form">
+            <label>Web API 地址<input id="qb-access-url" name="url" type="url" maxlength="512" placeholder="http://qbittorrent:8080" autocomplete="url"></label>
+            <label>用户名<input id="qb-access-username" name="username" maxlength="256" autocomplete="off"></label>
+            <label>密码<input id="qb-access-password" name="password" type="password" maxlength="512" autocomplete="new-password"></label>
+            <label>完成目录<input id="qb-access-root" readonly></label>
+            <div class="access-actions"><label class="access-enabled"><input id="qb-access-enabled" type="checkbox">启用连接</label><div class="inline-actions"><button id="qb-access-check" class="button small" type="button">测试连接</button><button class="button primary small" type="submit">保存</button></div></div>
+            <div class="inline-actions"><button id="qb-access-reload" class="button small" type="button">重新读取</button><button id="qb-access-reset" class="button small" type="button">恢复部署配置</button></div>
+            <p id="qb-access-message" class="muted" role="status"></p>
+          </form></article>
+        </section>
+        <section id="storage-section" hidden><article class="card"><div class="card-header"><div><h2>存储传输任务</h2><p class="muted">Google Drive 分块下载、qB 完成上传、断点续传与目标校验</p></div><button id="storage-refresh" class="button small"><svg><use href="#i-refresh"/></svg>刷新</button></div><div class="card-body inline-actions"><label>状态<select id="storage-status"><option value="">全部状态</option><option value="queued">排队</option><option value="running">传输中</option><option value="paused">已暂停</option><option value="completed">已完成</option><option value="failed">失败</option><option value="cancelled">已取消</option></select></label><label>类型<select id="storage-kind"><option value="">全部任务</option><option value="drive_download">Drive 下载</option><option value="qb_upload">qB 上传</option></select></label></div><div id="storage-list" class="card-body"></div><div class="list-footer"><button id="storage-prev" class="button small">上一页</button><span id="storage-page"></span><button id="storage-next" class="button small">下一页</button></div></article></section>
+        <section id="integrations-section" hidden><div class="page-heading"><div><h2>集成配置</h2><p class="muted">连接状态按需检查，Telegram 凭据由容器环境读取。</p></div><button id="integration-check" class="button primary">检查连接</button></div><div id="integration-cards" class="summary-grid"></div><article class="card"><div class="card-header"><div><h2>连接检查</h2><p class="muted">读取 Drive 文件、qB 完成列表与 Telegram Bot/allowlist；不会发送群消息。</p></div></div><div id="integration-checks" class="card-body"></div></article><article class="card"><div class="card-header"><div><h2>Google Drive</h2><p class="muted">仅浏览授权账号可见的文件；OAuth 凭据不会返回到浏览器。</p></div></div><form id="drive-search-form" class="event-filters"><label>文件名<input id="drive-search" type="search" maxlength="200" placeholder="搜索当前根目录下的文件"></label><button id="drive-search-submit" class="button">搜索</button></form><div id="drive-file-list" class="card-body"></div><div class="list-footer"><button id="drive-prev" class="button small">上一页</button><span id="drive-page"></span><button id="drive-next" class="button small">下一页</button></div></article><article class="card"><div class="card-header"><div><h2>Telegram Bot</h2><p id="telegram-caption" class="muted"></p></div></div><div id="telegram-details" class="card-body"></div></article><article class="card"><div class="card-header"><div><h2>qBittorrent</h2><p class="muted">服务端按 30 秒间隔检查已完成种子；上传成功后保留原种子与本地文件。</p></div></div><div id="qb-details" class="card-body"></div></article></section>
+        <section id="users-section" class="card" hidden>
+          <div class="card-header"><h2>账号列表</h2><span class="muted">停用后撤销登录会话</span></div>
+          <div class="table-scroll"><table><thead><tr><th>用户</th><th>角色</th><th>状态</th><th>30 天流量</th><th>最近登录线路</th><th>到期时间</th><th class="align-right">操作</th></tr></thead><tbody id="user-list"></tbody></table></div>
+          <div class="list-footer"><button id="users-prev" class="button small">上一页</button><span id="users-page"></span><button id="users-next" class="button small">下一页</button></div>
+        </section>
+        <section id="nodes-section" hidden><article class="card"><div class="card-header"><div><h2>媒体服务节点</h2><p class="muted">心跳状态与本周期的响应体用量</p></div></div><div id="node-list" class="node-grid"></div></article><article class="card live-card"><div class="card-header"><h2>正在传输的会话</h2></div><div id="node-live" class="card-body"></div></article></section>
+        <section id="security-section" class="card" hidden>
+          <div class="card-header"><h2 id="event-heading">登录与媒体访问记录</h2><div class="segmented" aria-label="审计分类"><button id="http-events-tab" aria-pressed="true">访问记录</button><button id="audit-events-tab" aria-pressed="false">管理操作</button></div></div>
+          <form id="event-filter-form" class="event-filters event-filter-bar">
+            <select id="event-kind" aria-label="事件类型"><option value="">全部事件</option><option value="login">账号登录</option><option value="stream">媒体请求</option></select>
+            <select id="event-outcome" aria-label="事件结果"><option value="">全部结果</option><option value="success">成功</option><option value="failure">失败</option></select>
+            <input id="event-user" type="number" min="1" step="1" placeholder="用户 ID" aria-label="按用户 ID 筛选">
+            <input id="event-line" maxlength="64" pattern="[a-z0-9][a-z0-9\-]{0,63}" placeholder="线路标识，如 builtin" aria-label="按线路筛选">
+            <button type="submit" class="button small">筛选</button><a href="#security" class="button small">清除</a>
+          </form>
+          <div id="audit-filter-bar" class="event-filter-bar" hidden><select id="audit-action" aria-label="管理操作类型"><option value="">全部操作</option><option value="account_enabled">启用账号</option><option value="account_disabled">停用账号</option><option value="scan_requested">提交扫描</option><option value="task_configured">修改调度配置</option><option value="task_triggered">手动触发任务</option></select></div>
+          <div class="table-scroll"><table><thead id="event-columns"><tr><th>用户</th><th>事件 / 结果</th><th>线路</th><th>来源 IP</th><th>发送流量</th><th>时间</th><th></th></tr></thead><tbody id="event-list"></tbody></table></div>
+          <div class="list-footer"><button id="events-prev" class="button small">上一页</button><span id="events-page"></span><button id="events-next" class="button small">下一页</button></div>
+        </section>
+        <section id="tasks-section" class="task-workspace" hidden>
+          <aside class="task-sidebar"><div class="card-header"><h2>任务列表 <span id="task-count" class="badge"></span></h2></div><label class="task-search"><span class="visually-hidden">搜索任务</span><input id="task-search" type="search" placeholder="搜索任务名、分类…"></label><div id="task-list"></div></aside>
+          <div id="task-detail" class="task-detail"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <dialog id="confirm-dialog">
+    <form id="confirm-form">
+      <div class="dialog-header"><h2 id="confirm-title"></h2><button type="button" class="icon-button" id="close-confirm" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+      <div class="dialog-body"><p id="confirm-description"></p><p id="confirm-error" class="error-message" role="alert"></p></div>
+      <div class="dialog-footer"><button type="button" id="cancel-confirm" class="button">取消</button><button id="confirm-submit" type="submit" class="button primary">确认</button></div>
+    </form>
+  </dialog>
+  <dialog id="subtitle-dialog"><form id="subtitle-form"><div class="dialog-header"><h2>上传并关联字幕</h2><button id="subtitle-close" type="button" class="icon-button" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div><div class="dialog-body config-grid"><label>媒体 ID<input id="subtitle-item" required type="number" min="1" placeholder="媒体详情中可查看"></label><label>语言<input id="subtitle-language" required value="zh-CN" maxlength="24"></label><label class="full-width">字幕文件<input id="subtitle-file" required type="file" accept=".srt,.vtt,.ass"></label><p id="subtitle-error" class="error-message full-width" role="alert"></p></div><div class="dialog-footer"><button id="subtitle-cancel" type="button" class="button">取消</button><button id="subtitle-save" type="submit" class="button primary">保存字幕</button></div></form></dialog>
+  <dialog id="catalog-dialog"><form id="catalog-form"><div class="dialog-header"><h2 id="catalog-dialog-title"></h2><button id="catalog-dialog-close" type="button" class="icon-button" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div><div id="catalog-fields" class="dialog-body config-grid"></div><div class="dialog-body"><p id="catalog-form-error" class="error-message" role="alert"></p></div><div class="dialog-footer"><button id="catalog-dialog-cancel" type="button" class="button">取消</button><button id="catalog-save" class="button primary" type="submit">确认</button></div></form></dialog>
+  <dialog id="task-config-dialog">
+    <form id="task-config-form"><div class="dialog-header"><h2>调度配置</h2><button id="close-task-config" type="button" class="icon-button" aria-label="关闭调度配置"><svg><use href="#i-close"/></svg></button></div><div class="dialog-body config-grid"><label class="switch-field">启用定时调度<input id="task-enabled" type="checkbox"></label><label>触发方式<select id="task-mode"><option value="interval">固定间隔</option><option value="cron">Cron 定时</option></select></label><label id="task-interval-field">间隔秒数<input id="task-interval" type="number" min="5" max="2678400" required></label><label id="task-cron-field" hidden>Cron 表达式<input id="task-cron" placeholder="0 4 * * *" maxlength="200"></label><label>时区<input id="task-timezone" required value="Asia/Shanghai" maxlength="100"></label><label>超时秒数<input id="task-timeout" type="number" min="5" max="3600" required></label><label>失败重试次数<input id="task-retries" type="number" min="0" max="3" required></label><p class="muted full-width">同一任务串行执行，重复触发会跳过。停用调度后，已经开始的任务继续完成。</p><p id="task-config-error" class="error-message full-width" role="alert"></p></div><div class="dialog-footer"><button id="cancel-task-config" type="button" class="button">取消</button><button id="save-task-config" type="submit" class="button primary">保存配置</button></div></form>
+  </dialog>
+  <dialog id="event-dialog"><div class="dialog-header"><h2>事件详情</h2><button id="close-event" class="icon-button" aria-label="关闭事件详情"><svg><use href="#i-close"/></svg></button></div><dl id="event-details" class="dialog-body event-details"></dl></dialog>
+  <dialog id="jump-dialog"><div class="dialog-header"><h2>快速跳转</h2><button id="close-jump" class="icon-button" aria-label="关闭快速跳转"><svg><use href="#i-close"/></svg></button></div><div class="dialog-body"><input id="jump-search" type="search" placeholder="搜索页面…" aria-label="搜索页面"><div id="jump-results"></div></div></dialog>
+</body>
+</html>
