@@ -173,9 +173,10 @@ function renderStorageAccess(data){
         if(provider==='google_drive'&&result?.connected&&result.space_kind)target.textContent+=' · '+({my_drive:'个人空间',shared_drive:'共享云端硬盘',shared_with_me:'他人共享目录',unknown:'空间类型待确认'})[result.space_kind]+(result.folder_name?' · '+result.folder_name:'');
         if(accessDirty[provider]&&accessDraftRevision[provider]!==data.revision)target.textContent='配置已被更新，当前输入为未提交草稿。可重新读取已保存配置后核对。';
     }
+    renderCloudAccounts(data);
 }
 function setAccessBusy(busy){accessBusy=busy;for(const formId of ['drive-access-form','qb-access-form'])for(const control of byId(formId).querySelectorAll('input,button'))control.disabled=busy;}
-function leaveStorageAccess(){for(const id of ['storage-picker-dialog','local-storage-dialog'])byId(id)?.close();byId('drive-spaces-result')?.replaceChildren();accessVersion++;accessChecks={};accessDirty={google_drive:false,qbittorrent:false};accessDraftRevision={};accessData=null;setAccessBusy(false);byId('drive-access-form').reset();byId('qb-access-form').reset();}
+function leaveStorageAccess(){for(const id of ['storage-picker-dialog','local-storage-dialog'])byId(id)?.close();clearCloudSpaces();accessVersion++;accessChecks={};accessDirty={google_drive:false,qbittorrent:false};accessDraftRevision={};accessData=null;setAccessBusy(false);byId('drive-access-form').reset();byId('qb-access-form').reset();}
 async function reloadStorageAccess(provider){
     if(accessBusy||!currentUser)return;
     const identity=currentUser,version=++accessVersion;setAccessBusy(true);
@@ -297,5 +298,6 @@ byId('drive-next').addEventListener('click',()=>{if(!driveNextToken)return;drive
 byId('drive-prev').addEventListener('click',()=>{if(drivePageStack.length<=1)return;drivePageStack.pop();drivePageToken=drivePageStack[drivePageStack.length-1];searchDriveFiles(false);});
 for(const direction of ['prev','next'])byId('storage-'+direction).addEventListener('click',()=>{storageOffset=Math.max(0,storageOffset+(direction==='prev'?-pageSize:pageSize));loadPage();});
 
-const spaceButton=integrationButton('识别个人盘 / 共享盘',async()=>{if(accessBusy||!currentUser)return;const identity=currentUser,version=accessVersion;spaceButton.disabled=true;try{const data=await request('/api/v1/admin/drive/spaces');if(identity!==currentUser||configurationSurface()!=='access'||version!==accessVersion)return;const names={my_drive:'个人空间',shared_drive:'共享云端硬盘',shared_with_me:'他人共享目录',unknown:'空间类型待确认'};const target=byId('drive-spaces-result');target.replaceChildren(element('p','',names[data.space_kind]+' · '+data.folder_name));for(const drive of data.shared_drives||[]){const row=element('p','muted');row.append(element('strong','',drive.name),document.createTextNode(' · '+drive.id));target.append(row);}if(data.next_page_token)target.append(element('p','muted','仅展示前 100 个共享盘；可通过文件夹 ID 直接添加其他目录。'));}catch(error){if(identity===currentUser)notify(error.message);}finally{spaceButton.disabled=false;}});
-const driveAccountCard=byId('access-drive-status').closest('article');const spacesResult=element('div','card-body');spacesResult.id='drive-spaces-result';driveAccountCard.append(spaceButton,spacesResult);
+const spaceButton=integrationButton('刷新空间',()=>refreshCloudSpaceCards());
+spaceButton.id='drive-spaces-refresh';
+const driveAccountCard=byId('access-drive-status').closest('article');const spacesResult=element('div');spacesResult.id='drive-spaces-result';driveAccountCard.append(spaceButton,spacesResult);

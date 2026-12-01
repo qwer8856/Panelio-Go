@@ -20,7 +20,8 @@ let userColumns=[...defaultUserColumns];
 try{const saved=JSON.parse(localStorage.getItem('panelio.userColumns.v1')||'null');if(Array.isArray(saved)&&saved.includes('user'))userColumns=[...new Set(saved.filter(key=>Object.hasOwn(userColumnLabels,key)))];}catch{}
 Object.assign(errorMessages,{invalid_user_filter:'请检查用户筛选条件',invalid_user_profile:'请检查用户资料，密码需要 12–72 字节',invalid_user_lines:'请选择当前服务器的有效接入线路',user_profile_conflict:'用户资料已更新，请重新打开后核对',invalid_user_selection:'请选择 1–200 位用户',invalid_entry_profile:'请检查地址名称、域名、协议、端口和路径',entry_profile_conflict:'线路已被更新，请刷新后重新编辑',entry_not_found:'线路已移除或不属于当前服务器',entry_revision_required:'请重新读取线路配置',entry_limit_reached:'当前服务器最多保存 100 条手动线路',entry_egress_not_supported:'该地址用于播放出口，不提供接入反代配置',entry_authentication_failed:'线路入口令牌无效或线路已停用'});
 
-function workspaceGroup(name){return workspaceNavigation.find(([,keys])=>keys.includes(name))?.[0]||'系统管理';}
+function workspaceGroup(name){return workspaceNavigation.find(([,keys])=>keys.includes(name==='drive'?'access':name))?.[0]||'系统管理';}
+workspaceIcons.drive='folder';
 function workspaceTitle(name){return workspaceTitles[name]||pages[name]?.[0]||name;}
 function workspaceButton(text,symbol,handler,className='button'){
     const button=element('button',className);button.type='button';if(symbol)button.append(icon(symbol));if(text)button.append(element('span','',text));if(handler)button.addEventListener('click',handler);return button;
@@ -127,6 +128,7 @@ function prepareWorkspacePage(previous,route){
     if(typeof refreshWorkspaceLayouts==='function')refreshWorkspaceLayouts();
 }
 function clearWorkspaceUI(){
+    clearDriveBrowser();
     workspaceEpoch++;userDetailVersion++;userDetail=null;editingUser=null;editingEntry=null;entriesData=null;usersResult=null;userSelected.clear();userQuery={q:'',status:'',expiry:'',usage:'',created:'',sort:'created',direction:'desc'};userTotal=0;userSaving=false;entrySaving=false;jumpRecent=[];stopNotificationPolling();
     for(const id of ['user-detail-dialog','user-edit-dialog','user-renew-dialog','entry-edit-dialog','entry-proxy-dialog','google_drive-config-dialog','qbittorrent-config-dialog'])byId(id)?.close();
     for(const id of ['user-detail-identity','user-detail-metrics','user-detail-policy','user-detail-renewal','user-detail-tabs','user-detail-content','user-edit-fields','entry-edit-fields','entry-list','user-conditions','entry-proxy-code','notification-list','notification-toasts'])byId(id).replaceChildren();

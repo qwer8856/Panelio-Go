@@ -36,6 +36,7 @@ const pages = {
     scraping: ['刮削任务', '管理扫描、多来源刮削、重试和人工纠正'],
     strm: ['STRM 管理', '生成播放入口文件，管理专用播放授权与到期时间'],
     access: ['云盘管理', '管理本地磁盘、Google Drive 与 qBittorrent 连接'],
+    drive: ['浏览文件', '浏览 Google Drive 中的文件夹与文件'],
     storage: ['存储任务', '管理 Google Drive 下载与 qB 完成上传'],
     integrations: ['集成配置', '查看 Google Drive、Telegram Bot 与 qBittorrent 连接状态'],
     users: ['用户管理', '查看用户状态、到期时间、在线会话和最近流量'],
@@ -245,7 +246,7 @@ function setPage() {
     byId('page-description').textContent = description;
     document.title = title + ' · Panelio';
     document.querySelectorAll('a[data-page]').forEach(link => {
-        if (link.dataset.page === page) link.setAttribute('aria-current', 'page');
+        if (link.dataset.page === (page === 'drive' ? 'access' : page)) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
     });
     const activeGroup = document.querySelector('nav a[aria-current="page"]')?.parentElement;
@@ -255,7 +256,7 @@ function setPage() {
     }
     Object.keys(pages).forEach(name => { byId(name + '-section').hidden = name !== page; });
     if(page==='settings')syncSettingsPanels();
-    byId('summary').hidden = page === 'overview' || page === 'tasks';
+    byId('summary').hidden = ['overview','tasks','drive'].includes(page);
     byId('scan').hidden = !['overview','media'].includes(page);
     if (page === 'security') {
         auditView = route.get('tab') === 'audit';
@@ -275,6 +276,7 @@ function setPage() {
     }
     if (page === 'tasks' && /^\d+$/.test(route.get('task') || '')) selectedTaskId = Number(route.get('task'));
     prepareWorkspacePage(previousPage,route);
+    if(page==='drive')prepareDriveBrowser(route);
     taskFailureHistory = page === 'tasks' && route.get('status') === 'failed';
     setMenu(false);
     if (currentUser) loadPage();
@@ -383,7 +385,7 @@ async function loadPage() {
             ['media','scraping','strm'].includes(page) ? request('/api/v1/admin/catalog/summary',options) : Promise.resolve(null),
             ['storage','integrations'].includes(page) ? request('/api/v1/admin/integrations',options) : Promise.resolve(null),
             page === 'storage' ? request('/api/v1/admin/storage/jobs/summary',options) : Promise.resolve(null),
-            ['access','settings','telegram'].includes(page) ? request('/api/v1/admin/storage/access',options) : Promise.resolve(null),
+            ['access','settings','telegram','drive'].includes(page) ? request('/api/v1/admin/storage/access',options) : Promise.resolve(null),
             modulePageURL(surface) ? request(modulePageURL(surface),options) : Promise.resolve(null),
             surface==='nodes'?request('/api/v1/admin/entries',options):Promise.resolve(null),
             page==='settings'&&surface!=='settings'?request('/api/v1/admin/settings/system',options):Promise.resolve(null),
@@ -413,6 +415,7 @@ async function loadPage() {
         if (page === 'storage') renderStorageJobs(results[1],results[4],results[5]);
         if (page === 'integrations') renderIntegrationPage(results[4]);
         if (surface === 'access') renderStorageAccess(results[6]);
+        if (page === 'drive') {await loadDriveBrowser(results[6],options,version);if(version!==loadingVersion)return;}
         if (['organization','subtitles','control','telegram','settings','logs','files','shares'].includes(surface)) renderModulePage(results[7],results[6],surface);
         if(page==='settings')renderSettingsCards((surface==='settings'?results[7]:results[9]).data,results[6]);
         if (page === 'users') { accounts = results[1].users; renderWorkspaceUsers(results[1]); }

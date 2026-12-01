@@ -68,9 +68,12 @@ for(const [provider,formId,name]of [['google_drive','drive-access-form','Google 
     const form=byId(formId),card=form.closest('article');const dialog=addWorkspaceDialog(provider+'-config-dialog','provider-config-dialog',`<div class="dialog-header"><h2>${name} 配置</h2><button type="button" class="icon-button" aria-label="关闭 ${name} 配置"><svg><use href="#i-close"/></svg></button></div>`);dialog.append(form);dialog.querySelector('.icon-button').addEventListener('click',()=>dialog.close());
     dialog.setAttribute('aria-label',name+' 配置');
     const heading=dialog.querySelector('.dialog-header h2');heading.prepend(storageProviderImage(provider));heading.classList.add('storage-provider-heading');
-    const body=element('div','provider-account-body');body.append(storageProviderImage(provider),element('strong','',name),element('p','muted',provider==='google_drive'?'OAuth 授权 · 个人云盘与共享云端硬盘':'完成任务上传至 Google Drive'));
-    const actions=element('div','inline-actions');actions.append(workspaceButton('配置账号','edit',()=>openStorageProvider(provider),'button small'));
-    const browse=element('a','button small',provider==='google_drive'?'浏览文件':'传输任务');browse.href=provider==='google_drive'?'#integrations':'#storage';actions.append(browse);body.append(actions);card.append(body);
+    card.classList.add('cloud-account-card');card.dataset.cloudProvider=provider;
+    const identity=card.querySelector('.card-header>div');identity.classList.add('cloud-account-identity');
+    const copy=element('div');copy.append(...identity.childNodes);identity.append(storageProviderImage(provider),copy);
+    const body=element('div','cloud-account-info');body.id=provider+'-account-info';
+    const actions=element('div','cloud-account-actions');actions.append(workspaceButton('配置账号','edit',()=>openStorageProvider(provider),'button small'));
+    const browse=element('a','button small cloud-browse',provider==='google_drive'?'浏览文件':'传输任务');browse.href=provider==='google_drive'?'#drive':'#storage';actions.append(browse);card.append(body,actions);
     dialog.addEventListener('close',()=>{for(const input of form.querySelectorAll('input[type=password]'))input.value='';});
 }
 const storagePicker=addWorkspaceDialog('storage-picker-dialog','storage-picker-dialog',`<div class="dialog-header"><div><h2 id="storage-picker-title">添加云盘</h2><p id="storage-picker-description" class="muted">选择要接入的存储类型</p></div><button type="button" class="icon-button" aria-label="关闭添加云盘"><svg><use href="#i-close"/></svg></button></div><div class="storage-picker-body"><h3>存储来源</h3><div id="storage-provider-options" class="storage-picker-grid"></div><h3 class="storage-picker-service-heading">传输服务</h3><div id="storage-transfer-options" class="storage-picker-grid"></div><p class="muted storage-picker-footnote">选择已配置的类型，可查看和编辑现有连接。</p></div>`);
@@ -97,7 +100,7 @@ function openLocalStorage(){
     localStorageDialog.showModal();
 }
 const localCardHeading=byId('access-local-status').closest('article').querySelector('h2');localCardHeading.prepend(storageProviderImage('local'));localCardHeading.classList.add('storage-provider-heading');
-const cloudToolbar=element('div','workspace-section-toolbar');cloudToolbar.append(element('h2','','存储账号与连接'),workspaceButton('添加云盘','plus',()=>storagePicker.showModal(),'button primary'));byId('access-section').before(cloudToolbar);cloudToolbar.id='cloud-account-toolbar';cloudToolbar.hidden=true;
+const cloudToolbar=element('div','workspace-section-toolbar');cloudToolbar.append(element('h2','','云盘与本地存储'),workspaceButton('添加云盘','plus',()=>storagePicker.showModal(),'button primary'));byId('access-section').before(cloudToolbar);cloudToolbar.id='cloud-account-toolbar';cloudToolbar.hidden=true;
 
 // Settings use a category rail, as opposed to a grid of unrelated forms.
 const settings=byId('settings-section'),settingsOriginal=settings.querySelector('.access-layout'),settingsPanels=[...settingsOriginal.children];settingsOriginal.className='settings-category-content';
@@ -145,6 +148,7 @@ for(const [pageId,tabs]of [['subscriptions',[['requests','用户求片'],['torre
     const section=byId(pageId+'-section');section.classList.add('pending-workspace');workspaceTabs(section,tabs,()=>{},tabs[0][0]);
 }
 function refreshWorkspaceLayouts(){
+    if(page!=='drive')byId('cloud-file-dialog')?.close();
     cloudToolbar.hidden=page!=='access';
     for(const id of ['google_drive-config-dialog','qbittorrent-config-dialog','storage-picker-dialog','local-storage-dialog'])if(page!=='access'&&byId(id).open)byId(id).close();
     if(page==='media'){

@@ -329,12 +329,7 @@ body[data-page=users] .user-ranking-card { grid-column:span 2; gap:10px; }
 .task-kind-tabs { gap:20px; }
 .workspace-section-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:0 0 18px; }
 .workspace-section-toolbar h2 { font-size:14px; }
-.provider-account-body { padding:24px; }
-.provider-account-body>svg { width:42px; height:42px; padding:10px; background:#eff6ff; color:#3b82f6; border-radius:13px; display:block; margin-bottom:16px; }
-.provider-account-body>strong { font-size:16px; }
-.provider-account-body>.muted { margin:8px 0 20px; }
 .storage-provider-image { display:block; width:56px; height:56px; object-fit:contain; flex-shrink:0; }
-.provider-account-body>.storage-provider-image { margin-bottom:16px; }
 .storage-provider-heading { display:flex; align-items:center; gap:10px; }
 .storage-provider-heading>.storage-provider-image { width:32px; height:32px; }
 .summary-icon:has(.storage-provider-image) { padding:0; background:transparent; }
@@ -367,6 +362,169 @@ body[data-page=users] .user-ranking-card { grid-column:span 2; gap:10px; }
 .provider-config-dialog .access-form { max-height:calc(90dvh - 90px); overflow:auto; }
 .storage-setup-note { grid-column:1/-1; padding:12px 14px; border:1px solid #fed7aa; border-radius:9px; background:#fff7ed; color:#9a3412; font-size:12px; line-height:1.7; overflow-wrap:anywhere; }
 .storage-form-message { grid-column:1/-1; white-space:pre-wrap; line-height:1.7; }
+
+/* Storage accounts and the dedicated Drive file browser. */
+body[data-page=access] #summary .summary-card { min-height:112px; padding:16px 18px; }
+body[data-page=access] #summary .summary-value { font-size:25px; }
+.cloud-workspace { display:block; }
+.cloud-filter-bar { display:flex; gap:12px; align-items:center; margin-bottom:18px; }
+.cloud-search { display:flex; align-items:center; gap:9px; width:min(340px,100%); padding:0 12px; border:1px solid var(--workspace-line); border-radius:10px; background:white; }
+.cloud-search svg { width:16px; height:16px; color:#94a3b8; flex-shrink:0; }
+.cloud-search input { border:0; background:transparent; min-width:0; min-height:36px; padding:0; width:100%; font-size:12px; }
+.cloud-search:focus-within { outline:2px solid #bfdbfe; }
+.cloud-search input:focus { outline:0; }
+.cloud-filter-bar select { width:auto; min-height:36px; border-radius:10px; font-size:12px; background:white; }
+#cloud-source-count { margin-left:auto; white-space:nowrap; font-size:11px; }
+.cloud-account-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:16px; align-items:stretch; }
+.cloud-shared-accounts { display:contents; }
+.cloud-account-card { display:flex; flex-direction:column; min-width:0; border-radius:16px; box-shadow:0 1px 2px #0f172a03; }
+.cloud-account-card .card-header { padding:18px 18px 14px; gap:12px; border:0; align-items:flex-start; }
+.cloud-account-identity { display:flex; min-width:0; flex:1; align-items:center; gap:12px; }
+.cloud-account-identity>.storage-provider-image { width:40px; height:40px; }
+.cloud-account-identity>div { min-width:0; }
+.cloud-account-identity h2 { font-size:14px; font-weight:650; line-height:1.5; overflow-wrap:anywhere; }
+.cloud-account-identity p { font-size:11px; line-height:1.5; margin-top:3px; }
+.cloud-account-card .badge { font-size:10px; flex-shrink:0; margin-top:3px; }
+.cloud-account-info { padding:6px 18px 18px; flex:1; min-height:106px; }
+.cloud-info-row { display:flex; align-items:baseline; justify-content:space-between; gap:14px; padding:6px 0; font-size:11px; }
+.cloud-info-row>span { color:#94a3b8; white-space:nowrap; }
+.cloud-info-row>strong { min-width:0; text-align:right; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:500; color:#475569; }
+.cloud-account-hint { margin:4px 0 8px; font-size:12px; color:#475569; }
+.cloud-account-info>.muted,.cloud-account-info .muted { font-size:11px; line-height:1.7; }
+.cloud-inline-error { font-size:11px; line-height:1.8; color:#b45309; overflow-wrap:anywhere; padding:8px 10px; border-radius:8px; background:#fffbeb; }
+.cloud-account-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:12px 18px; border-top:1px solid #f1f5f9; }
+.cloud-account-actions .button { min-height:32px; padding:6px 10px; border-radius:8px; font-size:11px; }
+.cloud-account-actions .cloud-browse { margin-left:auto; color:#2563eb; border-color:#dbeafe; background:#eff6ff; }
+.cloud-account-actions .cloud-browse:hover { color:white; background:#2563eb; border-color:#2563eb; }
+.cloud-account-actions>.muted { font-size:10px; }
+.cloud-account-card .access-paths { padding:6px 18px 18px; flex:1; grid-template-columns:94px minmax(0,1fr); gap:12px 10px; }
+.cloud-account-card .access-paths dt,.cloud-account-card .access-paths dd { font-size:11px; }
+.cloud-add-card { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:10px; min-height:246px; border:1px dashed #cbd5e1; border-radius:16px; background:#ffffff80; color:#64748b; padding:24px; transition:border-color .15s,background .15s; }
+.cloud-add-card:hover { border-color:#60a5fa; background:#eff6ff80; color:#2563eb; }
+.cloud-add-card>svg { width:40px; height:40px; padding:10px; background:#f1f5f9; border-radius:12px; }
+.cloud-add-card>strong { font-size:13px; font-weight:600; }
+.cloud-add-card>span { font-size:11px; color:#94a3b8; }
+.cloud-filter-empty { padding:24px; margin-top:14px; border:1px dashed #cbd5e1; border-radius:12px; text-align:center; color:#64748b; }
+.cloud-service-section { margin-top:28px; }
+.cloud-service-heading { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+.cloud-service-heading h2 { font-size:14px; }
+.cloud-service-heading .muted { font-size:11px; }
+.cloud-service-section>.cloud-account-card { display:grid; grid-template-columns:minmax(220px,1fr) minmax(240px,1fr) auto; align-items:center; }
+.cloud-service-section .cloud-account-card .card-header { padding:18px; }
+.cloud-service-section .cloud-account-info { min-height:0; padding:12px 20px; }
+.cloud-service-section .cloud-account-actions { border-top:0; }
+.drive-browser { display:flex; height:calc(100dvh - 178px); min-height:540px; overflow:hidden; background:white; border:1px solid var(--workspace-line); border-radius:16px; }
+.drive-navigation { width:230px; flex-shrink:0; display:flex; flex-direction:column; border-right:1px solid var(--workspace-line); background:#fcfdff; padding:0 10px 12px; overflow:auto; }
+.drive-navigation-heading { display:flex; align-items:center; justify-content:space-between; padding:17px 9px; border-bottom:1px solid #f1f5f9; font-size:12px; }
+.drive-navigation-heading a { color:#94a3b8; font-size:18px; }
+#drive-navigation-list { flex:1; }
+.drive-navigation-label { margin:20px 10px 9px; font-size:10px; font-weight:600; color:#94a3b8; }
+.drive-navigation-item { display:grid; grid-template-columns:28px minmax(0,1fr); column-gap:9px; width:100%; padding:10px; margin:4px 0; text-align:left; border:1px solid transparent; border-radius:10px; background:transparent; color:#475569; }
+.drive-navigation-item>img { width:28px; height:28px; grid-row:span 2; align-self:center; }
+.drive-navigation-item>span { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.drive-navigation-item>small { color:#94a3b8; font-size:10px; margin-top:3px; }
+.drive-navigation-item:hover { background:#f1f5f9; }
+.drive-navigation-item[aria-current=true] { color:#2563eb; background:#eff6ff; border-color:#dbeafe; }
+.drive-manage-link { display:block; margin:20px 8px 0; padding:10px 6px; border-top:1px solid var(--workspace-line); color:#64748b; font-size:11px; }
+.drive-navigation-note { font-size:10px; color:#b45309; padding:10px; line-height:1.7; overflow-wrap:anywhere; }
+.drive-main { flex:1; min-width:0; display:flex; flex-direction:column; }
+.drive-browser-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; border-bottom:1px solid #eef2f7; }
+.drive-path-row { display:flex; align-items:center; min-width:0; flex:1; gap:6px; }
+.drive-path-row>.icon-button { flex-shrink:0; font-size:19px; }
+#drive-breadcrumbs { display:flex; align-items:center; gap:5px; min-width:0; overflow:auto; white-space:nowrap; scrollbar-width:thin; }
+.drive-breadcrumb { display:inline-flex; gap:6px; align-items:center; border:0; background:transparent; color:#64748b; padding:5px 6px; border-radius:6px; font-size:11px; white-space:nowrap; }
+.drive-breadcrumb svg { width:15px; height:15px; }
+.drive-breadcrumb:hover { background:#f1f5f9; color:#2563eb; }
+.drive-breadcrumb:disabled { color:#0f172a; cursor:default; background:none; opacity:1; }
+.drive-path-separator { color:#cbd5e1; }
+.drive-browser-tools { display:flex; align-items:center; gap:10px; }
+.drive-search { display:flex; align-items:center; background:#f8fafc; border:1px solid var(--workspace-line); border-radius:9px; padding:0 3px 0 11px; }
+.drive-search label { min-width:0; }
+.drive-search input { border:0; background:transparent; padding:0; min-height:32px; font-size:11px; width:170px; }
+.drive-search input:focus { outline:0; }
+.drive-search:focus-within { outline:2px solid #dbeafe; }
+.drive-view-switch { display:flex; gap:2px; padding:3px; border:1px solid var(--workspace-line); border-radius:9px; }
+.drive-view-switch .icon-button { width:29px; height:29px; font-size:16px; }
+.drive-view-switch [aria-pressed=true] { background:#eff6ff; color:#2563eb; }
+.drive-folder-heading { display:flex; align-items:center; justify-content:space-between; padding:20px; gap:14px; }
+.drive-folder-heading>div { min-width:0; }
+.drive-folder-heading h2 { font-size:17px; overflow-wrap:anywhere; }
+.drive-folder-heading p { font-size:11px; margin-top:5px; }
+.drive-folder-heading .button { flex-shrink:0; font-size:11px; }
+.drive-file-content { flex:1; min-height:180px; overflow:auto; }
+.drive-file-table { width:100%; min-width:630px; table-layout:fixed; }
+.drive-file-table th { position:sticky; top:0; padding:12px 16px; background:#f8fafc; color:#94a3b8; font-size:10px; font-weight:500; border-block:1px solid #eef2f7; }
+.drive-file-table th:first-child { width:auto; text-align:left; padding-left:20px; }
+.drive-file-table th:nth-child(2) { width:75px; }
+.drive-file-table th:nth-child(3) { width:95px; }
+.drive-file-table th:nth-child(4) { width:155px; }
+.drive-file-table th:last-child { width:76px; }
+.drive-file-table td { padding:12px 16px; border-bottom:1px solid #f1f5f9; color:#64748b; font-size:11px; }
+.drive-file-table td:first-child { padding-left:20px; }
+.drive-file-table tr:hover td { background:#fbfcff; }
+.drive-file-name { display:flex; align-items:center; gap:11px; width:100%; min-width:0; padding:0; border:0; background:transparent; text-align:left; color:#334155; font-size:12px; }
+.drive-file-name>span:last-child { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.drive-file-name:hover { color:#2563eb; }
+.drive-file-icon { display:inline-flex; width:35px; height:38px; flex-shrink:0; align-items:center; justify-content:center; color:#94a3b8; background:#f1f5f9; border-radius:9px; }
+.drive-file-icon svg { width:22px; height:22px; }
+.drive-file-icon.is-folder { background:#fffbeb; color:#eab308; }
+.drive-file-icon.is-video { background:#eef2ff; color:#818cf8; }
+.drive-file-actions .button { font-size:10px; min-height:28px; padding:4px 8px; }
+.drive-grid-view { display:grid; grid-template-columns:repeat(auto-fill,minmax(138px,1fr)); align-content:start; gap:12px; padding:0 20px 20px; }
+.drive-file-tile { display:flex; flex-direction:column; align-items:center; gap:12px; min-width:0; padding:20px 12px 16px; border:1px solid var(--workspace-line); border-radius:12px; background:white; }
+.drive-file-tile:hover { border-color:#93c5fd; background:#f8fbff; }
+.drive-file-tile .drive-file-icon { width:54px; height:54px; }
+.drive-file-tile .drive-file-icon svg { width:34px; height:34px; }
+.drive-file-tile strong { max-width:100%; font-size:11px; font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.drive-file-tile small { font-size:10px; }
+.drive-feedback { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:50px 20px; color:#64748b; text-align:center; line-height:1.7; }
+.drive-feedback>svg { width:42px; height:42px; color:#94a3b8; }
+.drive-feedback strong { font-size:14px; color:#334155; }
+.drive-feedback p { max-width:480px; font-size:12px; overflow-wrap:anywhere; }
+.drive-error { margin:0 20px; background:#fffaf5; border:1px solid #ffedd5; border-radius:12px; padding:24px; }
+.drive-browser-footer { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 20px; border-top:1px solid var(--workspace-line); }
+.drive-browser-footer .muted { font-size:10px; }
+.drive-browser-footer .button { font-size:11px; min-height:30px; }
+.cloud-file-dialog { width:min(560px,calc(100% - 32px)); }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+@media(min-width:701px) and (max-width:1450px) {
+ .cloud-account-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:1200px) {
+ .cloud-service-section>.cloud-account-card { grid-template-columns:minmax(200px,1fr) minmax(200px,1fr); }
+ .cloud-service-section .cloud-account-actions { grid-column:1/-1; border-top:1px solid #f1f5f9; }
+ .drive-navigation { width:200px; }
+ .drive-browser-toolbar { flex-wrap:wrap; }
+ .drive-browser-tools { margin-left:auto; }
+}
+@media(max-width:700px) {
+ .cloud-filter-bar { flex-wrap:wrap; gap:10px; }
+ .cloud-search { width:100%; }
+ .cloud-account-grid { grid-template-columns:minmax(0,1fr); }
+ .cloud-service-section>.cloud-account-card { display:flex; }
+ .cloud-service-section .cloud-account-info { width:100%; }
+ .cloud-service-section .cloud-account-actions { width:100%; }
+ .drive-browser { flex-direction:column; height:calc(100dvh - 155px); min-height:500px; border-radius:12px; }
+ .drive-navigation { width:100%; border-right:0; border-bottom:1px solid var(--workspace-line); padding:6px 10px; max-height:130px; flex-shrink:0; }
+ .drive-navigation-heading,.drive-manage-link,.drive-navigation-label,.drive-navigation-note { display:none; }
+ #drive-navigation-list { display:flex; flex-wrap:nowrap; gap:6px; }
+ .drive-navigation-item { width:180px; flex-shrink:0; margin:0; padding:7px; }
+ .drive-navigation-item>img { width:24px; height:24px; }
+ .drive-navigation-item>span { font-size:11px; }
+ .drive-main { min-height:0; }
+ .drive-browser-toolbar { padding:10px; gap:8px; }
+ .drive-path-row { width:100%; flex-basis:100%; }
+ .drive-browser-tools { width:100%; }
+ .drive-search { flex:1; min-width:0; }
+ .drive-search label { flex:1; }
+ .drive-search input { width:100%; }
+ .drive-folder-heading { padding:15px 12px; }
+ .drive-folder-heading h2 { font-size:15px; }
+ .drive-browser-footer { padding:10px; flex-wrap:wrap; gap:10px; }
+ .drive-browser-footer .inline-actions { margin-left:auto; gap:7px; }
+ .drive-browser-footer .button { padding:5px 8px; }
+ .drive-grid-view { grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:10px; padding:0 12px 12px; }
+}
 .settings-category-content { min-width:0; }
 .catalog-folder-navigation { margin-top:22px;padding-top:18px;border-top:1px solid var(--workspace-line); }
 .catalog-folder-navigation h3 { font-size:12px;margin-bottom:12px; }

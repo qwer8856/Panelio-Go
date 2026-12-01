@@ -222,18 +222,33 @@ func (api *mediaAPI) listDriveFiles(w http.ResponseWriter, r *http.Request, user
 	}
 	query := r.URL.Query().Get("q")
 	pageToken := r.URL.Query().Get("page_token")
-	if len(query) > 200 || len(pageToken) > 2048 {
+	folderID := r.URL.Query().Get("folder_id")
+	if len(query) > 200 || len(pageToken) > 2048 || strings.ContainsAny(pageToken, "\r\n") || (folderID != "" && !googleFileIDPattern.MatchString(folderID)) {
 		writeError(w, 400, "invalid_drive_query")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	files, next, err := drive.listFiles(ctx, query, pageToken)
+	root, err := drive.folderInfo(ctx, drive.folderID)
 	if err != nil {
 		integrationError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"files": files, "next_page_token": next})
+	folder := root
+	if folderID != "" && folderID != root.ID {
+		folder, err = drive.folderInfo(ctx, folderID)
+		if err != nil {
+			integrationError(w, err)
+			return
+		}
+	}
+	files, next, err := drive.listFilesInSpace(ctx, folder.ID, folder.DriveID, query, pageToken)
+	if err != nil {
+		integrationError(w, err)
+		return
+	}
+	breadcrumbs := drive.browserBreadcrumbs(ctx, folder, root)
+	writeJSON(w, 200, map[string]any{"files": files, "next_page_token": next, "folder": folder, "root": root, "breadcrumbs": breadcrumbs, "space_kind": driveSpaceKind(folder)})
 }
 func integrationError(w http.ResponseWriter, err error) {
 	var provider *providerError
