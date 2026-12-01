@@ -129,6 +129,17 @@ func (api *mediaAPI) checkIntegrations(w http.ResponseWriter, r *http.Request, u
 	writeJSON(w, 200, map[string]any{"integrations": checks, "checked_at": time.Now().UTC()})
 }
 func integrationCheckCode(err error) string {
+	var provider *providerError
+	if errors.As(err, &provider) {
+		switch provider.Code {
+		case "google_oauth_token_rejected":
+			return "oauth_token_rejected"
+		case "google_oauth_client_rejected":
+			return "oauth_client_rejected"
+		case "google_oauth_authorization_rejected":
+			return "authorization_failed"
+		}
+	}
 	switch {
 	case strings.Contains(err.Error(), "quota"):
 		return "quota_limited"

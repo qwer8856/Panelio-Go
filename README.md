@@ -3,7 +3,8 @@
 Go / PostgreSQL / Redis 媒体服务与管理后台。目标仓库：
 [qwer8856/Panelio-Go](https://github.com/qwer8856/Panelio-Go)。
 
-**当前为开发版本，Docker Hub 的 1.0.1 与 latest 尚未推送。** 数据库 schema 为 15，可按下方源码构建方式部署。
+**当前为开发版本，数据库 schema 为 15。** Docker 镜像为 `gongjuren8856/panelio-go:1.0.1`（亦提供 `latest`），
+首次安装推荐使用下方的 1Panel 镜像编排，无需在服务器编译源码。
 已支持本地多媒体库、全量/增量扫描、TMDB / TVDB / 本地 NFO
 匹配与豆瓣兼容接口、STRM、Google Drive 浏览与分块下载、qB 完成上传到 Drive、Telegram Bot/Webhook 和持久通知。
 Google / qB / Telegram 的测试使用本地模拟服务；真实账号、公网 Webhook 和第三方播放器尚未联调。
@@ -19,6 +20,9 @@ Google 分享单文件本地下载和挂载目录检查。Drive 变更游标、�
 默认刮削并发可在“系统配置 → 媒体与刮削”保存，新建刮削或同步刮削 STRM 任务时也可单独指定 1–20。
 系统配置保留站点、媒体与刮削、Telegram；节点与分流、云盘管理和访问管控从侧栏进入。
 弹窗支持点击外部空白关闭，提交期间防止误关。
+“云盘管理 → 添加云盘”先选择存储类型，Google Drive、本地磁盘和 qBittorrent 提供彩色图标。
+qBittorrent 位于传输服务分组；Google Drive 使用一个 OAuth 连接访问个人盘和有权限的共享云端硬盘。
+配置保存和连接测试的结果会显示在配置弹窗内；保存失败保留输入，新建连接默认启用。
 
 ## Docker Compose
 
@@ -69,7 +73,7 @@ docker compose -f docker-compose.build.yml up -d
 源码在 `/opt/panel-go/` 仓库根目录，编排使用 `build.context: .`。不要把源码放进
 `/opt/panel-go/media-server/` 子目录后直接运行此 Compose，否则 Docker 构建上下文会指向错误位置。
 
-正式镜像发布后启动：
+使用已发布镜像启动：
 
 ```bash
 docker compose pull
@@ -87,11 +91,13 @@ Redis 保存共享限频等短期状态，持久业务记录在 PostgreSQL 卷�
 ```bash
 read -r -s -p '管理员密码（12–72 个 UTF-8 字节）: ' panelio_admin_password
 printf '\n'
-printf '%s\n' "$panelio_admin_password" | docker compose -f docker-compose.build.yml run --rm --no-deps -T panelio admin-add admin
+printf '%s\n' "$panelio_admin_password" | docker compose run --rm --no-deps -T panelio admin-add admin
 unset panelio_admin_password
 ```
 
 普通原生播放账号使用同样方式将 `admin-add admin` 替换为 `user-add 用户名`。
+源码部署时加上 `-f docker-compose.build.yml`；1Panel 部署时在其编排目录执行，
+若文件名不是默认的 `compose.yml` / `docker-compose.yml`，加上 `-f 实际编排文件名`。
 账号按 `PANELIO_MEDIA_SERVER_ID` 隔离，该 ID 初始化后保持固定。
 
 管理入口为 `https://你的域名/admin/`。默认只将服务发布到宿主机 `127.0.0.1:8097`，
@@ -102,18 +108,20 @@ unset panelio_admin_password
 ## 1Panel 编排
 
 在 1Panel “容器 → 编排”中将编排文件设为仓库中的 `docker-compose.1panel.yml`。
-源码完整克隆到 `/opt/panel-go/source`，`.env` 必须实际存在于 `/opt/panel-go/.env`；
+`.env` 必须实际存在于 `/opt/panel-go/.env`；
 1Panel 自己保存编排文件的目录可以是 `/opt/1panel/docker/compose/paneliogo`，
-因为该编排使用绝对路径加载配置、源码和数据。不要把编排 YAML 保存为 `.env`，两者是不同文件。
-该专用文件对 `migrate` 和 `panelio` 都声明 `build`，不填写应用 `image` 字段，
-避免 1Panel 把本地构建镜像当成远端镜像预先拉取。PostgreSQL 与 Redis 仍使用官方镜像。
+因为该编排使用绝对路径加载配置和数据。不要把编排 YAML 保存为 `.env`，两者是不同文件。
+该文件直接拉取 `gongjuren8856/panelio-go:1.0.1`，迁移服务和面板共用镜像。
+PostgreSQL 与 Redis 使用官方镜像；`migrate` 成功退出后有 3 个长期运行容器。
 
-先通过 SSH 准备源码、配置模板和目录：
+先通过 SSH 准备配置模板和目录；已有 `.env` 时保留原文件和加密密钥：
 
 ```bash
 mkdir -p /opt/panel-go
-git clone https://github.com/qwer8856/Panelio-Go.git /opt/panel-go/source
-cp /opt/panel-go/source/.env.example /opt/panel-go/.env
+cd /opt/panel-go
+if [ ! -f .env ]; then
+  curl --fail --location https://raw.githubusercontent.com/qwer8856/Panelio-Go/main/.env.example --output .env
+fi
 chmod 600 /opt/panel-go/.env
 mkdir -p /opt/panel-go/panelio/media /opt/panel-go/panelio/downloads
 mkdir -p /opt/panel-go/panelio/transfer /opt/panel-go/postgres/data /opt/panel-go/redis/data
@@ -122,12 +130,12 @@ chown 70:70 /opt/panel-go/postgres/data
 chown 999:1000 /opt/panel-go/redis/data
 ```
 
-如果 `/opt/panel-go/source` 已存在，先检查其内容与 Git 状态，不要再次 clone 覆盖。
 编辑 `/opt/panel-go/.env` 中的 PG/Redis 密码，并同步改好连接串后，再让 1Panel 校验编排。
-源码服务镜像使用 `/opt/panel-go/source` 构建，不要求在 1Panel 编排目录里放源码。
+还需设置稳定的 `PANELIO_MEDIA_TRANSFER_KEY`，用于加密面板保存的第三方凭据与 STRM。
+源码可以继续保留在 `/opt/panel-go/source` 供自行构建，但镜像版不依赖这个目录。
 
-1. 在 1Panel 的“容器 → 编排”中创建编排，Compose 文件目录设为 `/opt/panel-go`，
-   `.env` 也放在 `/opt/panel-go/.env`。路径以实际填写的部署根目录为准。
+1. 在 1Panel 的“容器 → 编排”中使用 `docker-compose.1panel.yml` 的文本，
+   `.env` 放在 `/opt/panel-go/.env`。1Panel 的编排存放目录可以保持默认。
 2. 确认 `.env` 与媒体路径后拉取并启动。检查 PostgreSQL / Redis 健康、migrate 成功退出、
    panelio 健康；在该编排目录的终端执行上面的管理员初始化命令。
 3. 创建网站反向代理并开启 HTTPS。宿主机运行的反代可使用 `http://127.0.0.1:8097`。
@@ -170,6 +178,8 @@ openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'
 
 将命令输出填入 `.env`。密钥通过 AES-GCM 加密 Drive resumable session URL 和“存储接入”页面保存的
 Google Drive / qBittorrent 凭据。密钥不会存进数据库；备份 `.env` 时必须保留，轮换后旧凭据和上传会话无法解密。
+更改部署环境后需要重新创建面板容器；仅重启不会读取新的 `.env`。
+若弹窗提示“未配置 PANELIO_MEDIA_TRANSFER_KEY”，先完成该启动配置，再保存 OAuth 凭据。
 
 登录后台“存储接入”，填写 Google OAuth Client ID、Client Secret、Refresh Token，并可选设置默认目标文件夹 ID，
 然后保存并测试连接。Client Secret 与 Refresh Token 加密后保存到 PostgreSQL；重新打开页面不会回显密钥，
@@ -177,7 +187,8 @@ Google Drive / qBittorrent 凭据。密钥不会存进数据库；备份 `.env` 
 
 “存储接入”可配置和测试云盘凭据；“集成配置”可搜索授权账号或指定目录下的 Drive 项，“存储任务”可下载文件至 `/transfer`。
 下载采用 8 MiB Range 分块、MD5 校验、同目录原子发布和任务级恢复文件，不覆盖已有目标。
-Drive Workspace 原生文件目前不能导出，文件夹导航、共享项解析、复制和 changes cursor 尚未接入。
+Drive Workspace 原生文件目前不能导出，云端复制和 changes cursor 尚未接入。
+云盘管理支持目录浏览与有权限的个人盘 / 共享盘识别，分享转存仍只支持单文件。
 下载完成后仍需管理员自行决定如何移动或入库；Panelio 不会自动删除 Drive 源文件。
 
 ### qBittorrent

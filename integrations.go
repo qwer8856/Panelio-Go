@@ -237,8 +237,25 @@ func (d *driveClient) token(ctx context.Context) (string, error) {
 		ExpiresIn   int    `json:"expires_in"`
 		Error       string `json:"error"`
 	}
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&result) != nil || result.AccessToken == "" || result.TokenType != "Bearer" || result.ExpiresIn < 60 {
-		return "", errors.New("Google OAuth refresh was rejected")
+	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&result)
+	if resp.StatusCode != http.StatusOK {
+		switch result.Error {
+		case "invalid_grant":
+			return "", &providerError{Code: "google_oauth_token_rejected"}
+		case "invalid_client", "unauthorized_client":
+			return "", &providerError{Code: "google_oauth_client_rejected"}
+		default:
+			if resp.StatusCode == http.StatusTooManyRequests {
+				return "", &providerError{Code: "google_oauth_quota_limited"}
+			}
+			if resp.StatusCode >= 500 {
+				return "", errors.New("Google OAuth service is unavailable")
+			}
+			return "", &providerError{Code: "google_oauth_authorization_rejected"}
+		}
+	}
+	if decodeErr != nil || result.AccessToken == "" || result.TokenType != "Bearer" || result.ExpiresIn < 60 {
+		return "", errors.New("Google OAuth returned an invalid token response")
 	}
 	d.accessToken = result.AccessToken
 	d.tokenExpiry = time.Now().Add(time.Duration(result.ExpiresIn) * time.Second)

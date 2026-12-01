@@ -47,15 +47,57 @@ workspaceTabs(byId('files-section'),[['mounts','挂载管理'],['diagnostics','�
 workspaceSelectTabs('storage-section','storage-status');workspaceSelectTabs('scraping-section','catalog-job-status');
 const storageTypeTabs=workspaceSelectTabs('storage-section','storage-kind',[['','全部任务'],['drive_download','下载任务'],['qb_upload','上传任务'],['copy','复制任务',true]]);storageTypeTabs.classList.add('task-kind-tabs');
 
+function storageProviderImage(provider){
+    const image=element('img','storage-provider-image');
+    image.src='/admin/assets/'+({local:'storage-local',google_drive:'google-drive',qbittorrent:'qbittorrent'})[provider]+'.svg';
+    image.alt='';image.width=56;image.height=56;return image;
+}
+function openStorageProvider(provider){
+    if(accessBusy){notify('连接正在保存或检测，请稍后重试');return;}
+    byId('storage-picker-dialog').close();
+    if(accessData&&!accessData[provider].configured&&!accessDirty[provider]){
+        byId(provider==='google_drive'?'drive-access-enabled':'qb-access-enabled').checked=true;
+        accessDirty[provider]=true;
+    }
+    storageAccessMessage(provider,'');
+    byId(provider+'-config-dialog').showModal();
+}
+
 // Put provider credentials in explicit configuration dialogs, with account cards on the page.
-for(const [provider,formId,name,symbol]of [['google_drive','drive-access-form','Google Drive','cloud'],['qbittorrent','qb-access-form','qBittorrent','tasks']]){
+for(const [provider,formId,name]of [['google_drive','drive-access-form','Google Drive'],['qbittorrent','qb-access-form','qBittorrent']]){
     const form=byId(formId),card=form.closest('article');const dialog=addWorkspaceDialog(provider+'-config-dialog','provider-config-dialog',`<div class="dialog-header"><h2>${name} 配置</h2><button type="button" class="icon-button" aria-label="关闭 ${name} 配置"><svg><use href="#i-close"/></svg></button></div>`);dialog.append(form);dialog.querySelector('.icon-button').addEventListener('click',()=>dialog.close());
-    const body=element('div','provider-account-body');body.append(icon(symbol),element('strong','',name),element('p','muted',provider==='google_drive'?'OAuth 授权 · 单个 Google 连接':'完成任务上传至 Google Drive'));
-    const actions=element('div','inline-actions');actions.append(workspaceButton('配置账号','edit',()=>dialog.showModal(),'button small'));
+    dialog.setAttribute('aria-label',name+' 配置');
+    const heading=dialog.querySelector('.dialog-header h2');heading.prepend(storageProviderImage(provider));heading.classList.add('storage-provider-heading');
+    const body=element('div','provider-account-body');body.append(storageProviderImage(provider),element('strong','',name),element('p','muted',provider==='google_drive'?'OAuth 授权 · 个人云盘与共享云端硬盘':'完成任务上传至 Google Drive'));
+    const actions=element('div','inline-actions');actions.append(workspaceButton('配置账号','edit',()=>openStorageProvider(provider),'button small'));
     const browse=element('a','button small',provider==='google_drive'?'浏览文件':'传输任务');browse.href=provider==='google_drive'?'#integrations':'#storage';actions.append(browse);body.append(actions);card.append(body);
     dialog.addEventListener('close',()=>{for(const input of form.querySelectorAll('input[type=password]'))input.value='';});
 }
-const cloudToolbar=element('div','workspace-section-toolbar');cloudToolbar.append(element('h2','','存储账号与连接'),workspaceButton('添加 Google 连接','plus',()=>byId('google_drive-config-dialog').showModal(),'button primary'));byId('access-section').before(cloudToolbar);cloudToolbar.id='cloud-account-toolbar';cloudToolbar.hidden=true;
+const storagePicker=addWorkspaceDialog('storage-picker-dialog','storage-picker-dialog',`<div class="dialog-header"><div><h2 id="storage-picker-title">添加云盘</h2><p id="storage-picker-description" class="muted">选择要接入的存储类型</p></div><button type="button" class="icon-button" aria-label="关闭添加云盘"><svg><use href="#i-close"/></svg></button></div><div class="storage-picker-body"><h3>存储来源</h3><div id="storage-provider-options" class="storage-picker-grid"></div><h3 class="storage-picker-service-heading">传输服务</h3><div id="storage-transfer-options" class="storage-picker-grid"></div><p class="muted storage-picker-footnote">选择已配置的类型，可查看和编辑现有连接。</p></div>`);
+storagePicker.setAttribute('aria-labelledby','storage-picker-title');storagePicker.setAttribute('aria-describedby','storage-picker-description');
+storagePicker.querySelector('.icon-button').addEventListener('click',()=>storagePicker.close());
+for(const [provider,name,description,group]of [
+    ['google_drive','Google Drive','连接个人云盘与共享云端硬盘','storage-provider-options'],
+    ['local','本地磁盘','使用服务器已挂载的媒体目录','storage-provider-options'],
+    ['qbittorrent','qBittorrent','完成下载后上传至 Google Drive','storage-transfer-options']
+]){
+    const button=workspaceButton('','',()=>provider==='local'?openLocalStorage():openStorageProvider(provider),'storage-picker-option');
+    button.dataset.storageChoice=provider;
+    const copy=element('span','storage-picker-copy');copy.append(element('strong','',name),element('small','',description));
+    button.append(storageProviderImage(provider),copy,element('span','storage-picker-arrow','›'));byId(group).append(button);
+}
+const localStorageDialog=addWorkspaceDialog('local-storage-dialog','local-storage-dialog',`<div class="dialog-header"><h2 class="storage-provider-heading">本地磁盘</h2><button type="button" class="icon-button" aria-label="关闭本地磁盘"><svg><use href="#i-close"/></svg></button></div><div class="dialog-body"><p class="muted">选择媒体根目录中的子文件夹，作为媒体库来源。</p><dl id="local-storage-paths" class="access-paths"></dl></div><div class="dialog-footer"><button type="button" class="button" id="local-storage-back">返回选择</button><a class="button primary" href="#media" id="local-storage-manage">管理媒体来源</a></div>`);
+localStorageDialog.setAttribute('aria-label','本地磁盘');localStorageDialog.querySelector('h2').prepend(storageProviderImage('local'));
+localStorageDialog.querySelector('.icon-button').addEventListener('click',()=>localStorageDialog.close());
+byId('local-storage-back').addEventListener('click',()=>{localStorageDialog.close();storagePicker.showModal();});
+byId('local-storage-manage').addEventListener('click',()=>localStorageDialog.close());
+function openLocalStorage(){
+    storagePicker.close();const local=accessData?.local||{};const paths=byId('local-storage-paths');paths.replaceChildren();
+    for(const [label,value]of [['媒体根目录',local.media_root],['传输目录',local.transfer_root],['下载完成目录',local.qb_root]])paths.append(element('dt','',label),element('dd','',value||'未配置'));
+    localStorageDialog.showModal();
+}
+const localCardHeading=byId('access-local-status').closest('article').querySelector('h2');localCardHeading.prepend(storageProviderImage('local'));localCardHeading.classList.add('storage-provider-heading');
+const cloudToolbar=element('div','workspace-section-toolbar');cloudToolbar.append(element('h2','','存储账号与连接'),workspaceButton('添加云盘','plus',()=>storagePicker.showModal(),'button primary'));byId('access-section').before(cloudToolbar);cloudToolbar.id='cloud-account-toolbar';cloudToolbar.hidden=true;
 
 // Settings use a category rail, as opposed to a grid of unrelated forms.
 const settings=byId('settings-section'),settingsOriginal=settings.querySelector('.access-layout'),settingsPanels=[...settingsOriginal.children];settingsOriginal.className='settings-category-content';
@@ -104,7 +146,7 @@ for(const [pageId,tabs]of [['subscriptions',[['requests','用户求片'],['torre
 }
 function refreshWorkspaceLayouts(){
     cloudToolbar.hidden=page!=='access';
-    for(const id of ['google_drive-config-dialog','qbittorrent-config-dialog'])if(page!=='access'&&byId(id).open)byId(id).close();
+    for(const id of ['google_drive-config-dialog','qbittorrent-config-dialog','storage-picker-dialog','local-storage-dialog'])if(page!=='access'&&byId(id).open)byId(id).close();
     if(page==='media'){
         renderCatalogFolders();
         const nav=byId('workspace-library-nav');nav.replaceChildren();const selected=byId('media-library').value;

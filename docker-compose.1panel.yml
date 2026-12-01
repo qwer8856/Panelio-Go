@@ -1,11 +1,10 @@
 # 1Panel layout:
-#   source: /opt/panel-go/source
+#   image:  gongjuren8856/panelio-go:1.0.1
 #   env:    /opt/panel-go/.env
 #   data:   /opt/panel-go/{panelio,postgres,redis}
 services:
   migrate:
-    build:
-      context: /opt/panel-go/source
+    image: gongjuren8856/panelio-go:1.0.1
     platform: linux/amd64
     restart: "no"
     command: ["migrate"]
@@ -20,8 +19,7 @@ services:
       - backend
 
   panelio:
-    build:
-      context: /opt/panel-go/source
+    image: gongjuren8856/panelio-go:1.0.1
     platform: linux/amd64
     restart: unless-stopped
     env_file:

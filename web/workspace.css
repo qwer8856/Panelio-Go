@@ -333,8 +333,40 @@ body[data-page=users] .user-ranking-card { grid-column:span 2; gap:10px; }
 .provider-account-body>svg { width:42px; height:42px; padding:10px; background:#eff6ff; color:#3b82f6; border-radius:13px; display:block; margin-bottom:16px; }
 .provider-account-body>strong { font-size:16px; }
 .provider-account-body>.muted { margin:8px 0 20px; }
+.storage-provider-image { display:block; width:56px; height:56px; object-fit:contain; flex-shrink:0; }
+.provider-account-body>.storage-provider-image { margin-bottom:16px; }
+.storage-provider-heading { display:flex; align-items:center; gap:10px; }
+.storage-provider-heading>.storage-provider-image { width:32px; height:32px; }
+.summary-icon:has(.storage-provider-image) { padding:0; background:transparent; }
+.summary-icon>.storage-provider-image { width:32px; height:32px; }
+.storage-picker-dialog { width:min(660px,calc(100% - 32px)); }
+.storage-picker-dialog .dialog-header { align-items:flex-start; padding:22px 24px; }
+.storage-picker-dialog .dialog-header h2 { font-size:18px; }
+.storage-picker-dialog .dialog-header p { margin-top:5px; }
+.storage-picker-body { padding:22px 24px 24px; }
+.storage-picker-body h3 { margin:0 0 12px; color:#475569; font-size:12px; font-weight:600; }
+.storage-picker-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.storage-picker-option { display:flex; align-items:center; gap:12px; min-width:0; min-height:104px; padding:16px 14px; border:1px solid var(--workspace-line); border-radius:13px; background:#fff; text-align:left; color:#1e293b; transition:border-color .15s,background .15s; }
+.storage-picker-option:hover { background:#f8faff; border-color:#93b4f7; }
+.storage-picker-copy { display:flex; flex:1; min-width:0; flex-direction:column; gap:6px; }
+.storage-picker-copy strong { font-size:14px; font-weight:650; }
+.storage-picker-copy small { color:#64748b; font-size:11px; line-height:1.6; }
+.storage-picker-arrow { font-size:23px; line-height:1; color:#94a3b8; }
+.storage-picker-body h3.storage-picker-service-heading { margin-top:24px; }
+.storage-picker-footnote { margin-top:20px; padding-top:16px; border-top:1px solid #f0f2f5; }
+.local-storage-dialog { width:min(520px,calc(100% - 32px)); }
+.local-storage-dialog .access-paths { margin-top:20px; }
+@media (max-width:640px) {
+ .storage-picker-grid { grid-template-columns:1fr; }
+ .storage-picker-dialog .dialog-header { padding:18px 16px; }
+ .storage-picker-body { padding:18px 16px; }
+ .storage-picker-option { min-height:92px; padding:14px; }
+ .local-storage-dialog .dialog-footer { flex-wrap:wrap; }
+}
 .provider-config-dialog { width:min(620px,calc(100% - 32px)); }
 .provider-config-dialog .access-form { max-height:calc(90dvh - 90px); overflow:auto; }
+.storage-setup-note { grid-column:1/-1; padding:12px 14px; border:1px solid #fed7aa; border-radius:9px; background:#fff7ed; color:#9a3412; font-size:12px; line-height:1.7; overflow-wrap:anywhere; }
+.storage-form-message { grid-column:1/-1; white-space:pre-wrap; line-height:1.7; }
 .settings-category-content { min-width:0; }
 .catalog-folder-navigation { margin-top:22px;padding-top:18px;border-top:1px solid var(--workspace-line); }
 .catalog-folder-navigation h3 { font-size:12px;margin-bottom:12px; }

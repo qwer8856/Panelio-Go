@@ -133,10 +133,11 @@
         <section id="access-section" class="access-layout" hidden>
           <article class="card"><div class="card-header"><div><h2>本地磁盘</h2><p class="muted">容器挂载状态</p></div><span id="access-local-status" class="badge"></span></div><dl class="access-paths card-body"><dt>媒体根目录</dt><dd id="access-media-root"></dd><dt>传输目录</dt><dd id="access-transfer-root"></dd><dt>qB 完成目录</dt><dd id="access-qb-root"></dd><dt>凭据加密</dt><dd id="access-encryption"></dd></dl></article>
           <article class="card access-provider"><div class="card-header"><div><h2>Google Drive</h2><p class="muted">OAuth 连接</p></div><span id="access-drive-status" class="badge"></span></div><form id="drive-access-form" class="access-form">
+            <p id="drive-access-setup" class="storage-setup-note" role="status" hidden></p>
             <label>OAuth Client ID<input id="drive-access-client-id" name="client_id" maxlength="256" autocomplete="off"></label>
             <label>Client Secret<input id="drive-access-client-secret" name="client_secret" type="password" maxlength="512" autocomplete="new-password"></label>
             <label>Refresh Token<input id="drive-access-refresh-token" name="refresh_token" type="password" maxlength="2048" autocomplete="new-password"></label>
-            <label>默认目标文件夹 ID<input id="drive-access-folder-id" name="folder_id" maxlength="200" autocomplete="off"></label>
+            <label>默认目标文件夹 ID<input id="drive-access-folder-id" name="folder_id" maxlength="200" autocomplete="off" placeholder="可选，留空使用个人云盘根目录"></label>
             <div class="access-actions"><label class="access-enabled"><input id="drive-access-enabled" type="checkbox">启用连接</label><div class="inline-actions"><button id="drive-access-check" class="button small" type="button">测试连接</button><button class="button primary small" type="submit">保存</button></div></div>
             <div class="inline-actions"><button id="drive-access-reload" class="button small" type="button">重新读取</button><button id="drive-access-reset" class="button small" type="button">恢复部署配置</button></div>
             <p id="drive-access-message" class="muted" role="status"></p>

@@ -17,6 +17,14 @@ let accessBusy = false;
 let storageBusy = false;
 const storageStates = {queued:'排队',running:'传输中',paused:'已暂停',completed:'已完成',failed:'失败',cancelled:'已取消'};
 const storageKinds = {drive_download:'Drive 下载',qb_upload:'qB 上传'};
+const storageCheckErrors={
+    oauth_token_rejected:'Refresh Token 已失效、被撤销或与当前 Client ID 不匹配，请重新授权获取',
+    oauth_client_rejected:'OAuth Client ID 或 Client Secret 无效，请核对同一客户端的凭据',
+    authorization_failed:'授权或访问权限无效，请检查 Drive API、授权范围及账号权限',
+    quota_limited:'请求额度或频率受限，请稍后再试',
+    connection_failed:'服务器无法连接上游，请检查 DNS、代理和出站网络',
+    not_found:'目录不存在或当前 Google 账号无权访问'
+};
 const storageErrors = {
     integration_not_configured:'集成尚未配置',integration_file_not_found:'文件或目录不存在',
     integration_quota_limited:'云端额度或请求频率受限',integration_authorization_failed:'授权或访问权限无效',
@@ -107,6 +115,16 @@ function accessBadge(node,configured,check){
     node.className='badge '+(check?.connected?'success':check?.configured?'danger':configured?'blue':'');
     node.textContent=check?.connected?'连接正常'+(check.count?' · '+check.count+' 项':''):check?.configured?'连接失败':configured?'已配置':'未配置';
 }
+function storageAccessMessage(provider,text,error=false){
+    const target=byId(provider==='google_drive'?'drive-access-message':'qb-access-message');
+    target.textContent=text;target.className=error?'storage-form-message error-message':'storage-form-message muted';
+}
+function storageAccessReady(provider){
+    if(!currentUser){storageAccessMessage(provider,'登录状态已失效，请重新登录。',true);return false;}
+    if(!accessData){storageAccessMessage(provider,'配置尚未读取成功，请点击“重新读取”后重试。',true);return false;}
+    if(accessBusy){storageAccessMessage(provider,'正在保存或检测，请稍候。');return false;}
+    return true;
+}
 function renderStorageAccess(data){
     accessData=data;const local=data.local,drive=data.google_drive,qb=data.qbittorrent;
     if(page!=='settings')byId('summary').replaceChildren(...[
@@ -114,13 +132,20 @@ function renderStorageAccess(data){
         ['Google Drive',drive.configured?'已配置':'未配置',accessChecks.google_drive?.connected?'连接检查通过':'OAuth 存储连接','cloud','#access'],
         ['qBittorrent',qb.configured?'已配置':'未配置','完成文件上传至 Google Drive','tasks','#storage'],
         ['凭据加密',data.encryption_available?'已启用':'待配置','数据库保存加密凭据','shield','#access']
-    ].map(summaryCard));
+    ].map((values,index)=>{
+        const card=summaryCard(values),provider=['local','google_drive','qbittorrent'][index];
+        if(provider)card.querySelector('.summary-icon').replaceChildren(storageProviderImage(provider));
+        return card;
+    }));
     byId('access-local-status').className='badge '+(local.media_available&&local.transfer_available?'success':'danger');
     byId('access-local-status').textContent=local.media_available&&local.transfer_available?'挂载可用':'挂载未就绪';
     byId('access-media-root').textContent=local.media_root||'未配置';
     byId('access-transfer-root').textContent=(local.transfer_root||'未配置')+(local.transfer_available?' · 可用':' · 不可用');
     byId('access-qb-root').textContent=(local.qb_root||'未配置')+(local.qb_root_available?' · 可用':' · 不可用');
     byId('access-encryption').textContent=data.encryption_available?'已启用':'未配置';
+    const setup=byId('drive-access-setup');
+    setup.hidden=data.encryption_available&&local.transfer_available;
+    setup.textContent=!data.encryption_available?'尚未设置凭据加密密钥。请在 /opt/panel-go/.env 填写 PANELIO_MEDIA_TRANSFER_KEY（32 字节随机 base64url 密钥），重新创建面板容器后再保存连接。':!local.transfer_available?'传输目录尚未就绪。请确认 PANELIO_MEDIA_TRANSFER_ROOT=/transfer 及该目录已挂载。':'';
     accessBadge(byId('access-drive-status'),drive.configured,accessChecks.google_drive);
     accessBadge(byId('access-qb-status'),qb.configured,accessChecks.qbittorrent);
     if(!accessDirty.google_drive){
@@ -144,13 +169,13 @@ function renderStorageAccess(data){
     }
     for(const provider of ['google_drive','qbittorrent']){
         const result=accessChecks[provider];const target=byId(provider==='google_drive'?'drive-access-message':'qb-access-message');
-        target.textContent=result?(result.connected?'连接正常 · '+(result.count||0)+' 项':result.configured?'连接失败：'+({authorization_failed:'授权无效',quota_limited:'请求额度受限',connection_failed:'无法连接上游',not_found:'目录不存在'})[result.error]:'尚未配置'):'';
+        storageAccessMessage(provider,result?(result.connected?'连接正常 · '+(result.count||0)+' 项':result.configured?'连接失败：'+(storageCheckErrors[result.error]||'请检查已保存的连接配置'):'尚未配置'):'',!!result&&!result.connected);
         if(provider==='google_drive'&&result?.connected&&result.space_kind)target.textContent+=' · '+({my_drive:'个人空间',shared_drive:'共享云端硬盘',shared_with_me:'他人共享目录',unknown:'空间类型待确认'})[result.space_kind]+(result.folder_name?' · '+result.folder_name:'');
         if(accessDirty[provider]&&accessDraftRevision[provider]!==data.revision)target.textContent='配置已被更新，当前输入为未提交草稿。可重新读取已保存配置后核对。';
     }
 }
 function setAccessBusy(busy){accessBusy=busy;for(const formId of ['drive-access-form','qb-access-form'])for(const control of byId(formId).querySelectorAll('input,button'))control.disabled=busy;}
-function leaveStorageAccess(){byId('drive-spaces-result')?.replaceChildren();accessVersion++;accessChecks={};accessDirty={google_drive:false,qbittorrent:false};accessDraftRevision={};accessData=null;setAccessBusy(false);byId('drive-access-form').reset();byId('qb-access-form').reset();}
+function leaveStorageAccess(){for(const id of ['storage-picker-dialog','local-storage-dialog'])byId(id)?.close();byId('drive-spaces-result')?.replaceChildren();accessVersion++;accessChecks={};accessDirty={google_drive:false,qbittorrent:false};accessDraftRevision={};accessData=null;setAccessBusy(false);byId('drive-access-form').reset();byId('qb-access-form').reset();}
 async function reloadStorageAccess(provider){
     if(accessBusy||!currentUser)return;
     const identity=currentUser,version=++accessVersion;setAccessBusy(true);
@@ -159,33 +184,41 @@ async function reloadStorageAccess(provider){
     finally{if(version===accessVersion)setAccessBusy(false);}
 }
 async function saveStorageAccess(provider,event){
-    event.preventDefault();if(accessBusy||!accessData||!currentUser)return;
+    event.preventDefault();if(!storageAccessReady(provider))return;
     const identity=currentUser,version=++accessVersion,revision=accessDraftRevision[provider]??accessData.revision;
     const google=provider==='google_drive';const form=event.currentTarget;const button=form.querySelector('button[type="submit"]');
-    button.disabled=true;button.classList.add('is-loading');
     const body=google?{
         revision,enabled:byId('drive-access-enabled').checked,client_id:byId('drive-access-client-id').value.trim(),
-        client_secret:byId('drive-access-client-secret').value,refresh_token:byId('drive-access-refresh-token').value,
+        client_secret:byId('drive-access-client-secret').value.trim(),refresh_token:byId('drive-access-refresh-token').value.trim(),
         folder_id:byId('drive-access-folder-id').value.trim()
     }:{
         revision,enabled:byId('qb-access-enabled').checked,url:byId('qb-access-url').value.trim(),
         username:byId('qb-access-username').value.trim(),password:byId('qb-access-password').value
     };
+    if(body.enabled&&!accessData.encryption_available){storageAccessMessage(provider,'无法保存：未配置 PANELIO_MEDIA_TRANSFER_KEY。请按上方提示设置密钥并重新创建容器。',true);return;}
+    if(google&&!body.enabled&&!accessData.google_drive.configured&&(body.client_id||body.client_secret||body.refresh_token)){
+        storageAccessMessage(provider,'已填写授权信息，请勾选“启用连接”后再保存。',true);return;
+    }
+    button.disabled=true;button.classList.add('is-loading');let saved=false;
+    storageAccessMessage(provider,'正在保存连接配置…');
     setAccessBusy(true);
     try{
         await request('/api/v1/admin/storage/access/'+provider,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
         if(currentUser!==identity||configurationSurface()!=='access'||version!==accessVersion)return;
-        accessDirty[provider]=false;accessChecks[provider]=null;await loadPage();notify('存储接入配置已保存');
-    }catch(error){if(currentUser===identity&&configurationSurface()==='access'&&version===accessVersion)notify(error.message);}
-    finally{if(currentUser===identity&&version===accessVersion){if(google){byId('drive-access-client-secret').value='';byId('drive-access-refresh-token').value='';}else byId('qb-access-password').value='';setAccessBusy(false);}button.classList.remove('is-loading');}
+        saved=true;accessDirty[provider]=false;accessChecks[provider]=null;await loadPage();
+        if(currentUser===identity&&configurationSurface()==='access'&&version===accessVersion)storageAccessMessage(provider,body.enabled?'连接配置已保存，请点击“测试连接”。':'连接已停用。');
+    }catch(error){if(currentUser===identity&&configurationSurface()==='access'&&version===accessVersion)storageAccessMessage(provider,error.message,true);}
+    finally{if(currentUser===identity&&version===accessVersion){if(saved){if(google){byId('drive-access-client-secret').value='';byId('drive-access-refresh-token').value='';}else byId('qb-access-password').value='';}setAccessBusy(false);}button.classList.remove('is-loading');}
 }
 async function checkStorageAccess(provider){
-    if(accessBusy||!accessData||!currentUser)return;
-    if(accessDirty[provider]){notify('请先保存配置，再测试已保存的连接');return;}
+    if(!storageAccessReady(provider))return;
+    if(accessDirty[provider]){storageAccessMessage(provider,'请先保存当前配置，再测试连接。',true);return;}
+    if(!accessData[provider].configured){storageAccessMessage(provider,'连接尚未启用，请填写配置并勾选“启用连接”后保存。',true);return;}
+    storageAccessMessage(provider,'正在测试已保存的连接，请稍候…');
     setAccessBusy(true);const identity=currentUser,version=++accessVersion;
     const button=byId(provider==='google_drive'?'drive-access-check':'qb-access-check');button.disabled=true;button.classList.add('is-loading');
     try{const result=await request('/api/v1/admin/storage/access/'+provider+'/check',{method:'POST'});if(identity===currentUser&&configurationSurface()==='access'&&version===accessVersion){accessChecks[provider]=result;renderStorageAccess(accessData);}}
-    catch(error){if(identity===currentUser&&configurationSurface()==='access'&&version===accessVersion)notify(error.message);}
+    catch(error){if(identity===currentUser&&configurationSurface()==='access'&&version===accessVersion)storageAccessMessage(provider,error.message,true);}
     finally{if(version===accessVersion)setAccessBusy(false);button.classList.remove('is-loading');}
 }
 function resetStorageAccess(provider){

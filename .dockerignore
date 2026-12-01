@@ -19,4 +19,6 @@
 !classification_v15.sql
 !web/
 !web/**
+!web/assets/
+!web/assets/**
 *_test.go
