@@ -106,6 +106,8 @@ unset panelio_admin_password
 账号按 `PANELIO_MEDIA_SERVER_ID` 隔离，该 ID 初始化后保持固定。
 
 管理入口为 `https://你的管理域名/admin/`。网页默认发布到宿主机 `127.0.0.1:8097`，播放为`127.0.0.1:6097`，
+宿主机端口可在`.env`分别设置`PANELIO_MEDIA_WEB_HOST_PORT`和`PANELIO_MEDIA_PLAYBACK_HOST_PORT`；
+容器内网页和播放服务默认仍监听8097和6097。修改宿主机端口后重新创建Compose服务。
 通过 HTTPS 反代访问，反代保留正确的 Host；Cookie 默认 Secure。仅本机 HTTP 验证时才设置
 `PANELIO_MEDIA_COOKIE_SECURE=false`。需要真实来源 IP 时，填入实际受控反代的 CIDR，
 不要将整个互联网设置为可信代理。
@@ -116,6 +118,9 @@ unset panelio_admin_password
 `.env` 必须实际存在于 `/opt/panel-go/.env`；
 1Panel 自己保存编排文件的目录可以是 `/opt/1panel/docker/compose/paneliogo`，
 因为该编排使用绝对路径加载配置和数据。不要把编排 YAML 保存为 `.env`，两者是不同文件。
+端口默认映射为`127.0.0.1:8097:8097`与`127.0.0.1:6097:6097`，供宿主机反代使用。
+如需改宿主机端口，设置`.env`中的`PANELIO_MEDIA_WEB_HOST_PORT`和`PANELIO_MEDIA_PLAYBACK_HOST_PORT`；
+若当前1Panel未将`/opt/panel-go/.env`用于Compose变量插值，可在编排变量中设置，或直接编辑`ports`值。
 该文件直接拉取 `gongjuren8856/panelio-go:1.0.4`，迁移服务和面板共用镜像。
 PostgreSQL 与 Redis 使用官方镜像；`migrate` 成功退出后有 3 个长期运行容器。
 
