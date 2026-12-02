@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -15,14 +16,18 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
 type librarySourceInput struct {
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	Root string `json:"root_path"`
+	ID          int64  `json:"id"`
+	Revision    int64  `json:"revision"`
+	DisplayPath string `json:"display_path"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Root        string `json:"root_path"`
 }
 
 type libraryEditorInput struct {
@@ -104,7 +109,13 @@ func (api *mediaAPI) validateLibrarySources(w http.ResponseWriter, input *librar
 		return false
 	}
 	seen := make(map[string]bool)
+	seenIDs := map[int64]bool{}
 	for _, source := range input.Sources {
+		if source.ID < 0 || source.ID > 0 && (seenIDs[source.ID] || source.Revision < 1) || len(source.DisplayPath) > 2048 || strings.ContainsAny(source.DisplayPath, "\x00\r\n") {
+			writeError(w, 400, "invalid_source")
+			return false
+		}
+		seenIDs[source.ID] = source.ID > 0
 		key := source.Kind + "\x00" + source.Root
 		if seen[key] || source.Name != "" && !validLabel(source.Name) {
 			writeError(w, 400, "invalid_source")
@@ -146,7 +157,7 @@ func (api *mediaAPI) writeLibrary(w http.ResponseWriter, r *http.Request, user m
 	if !decodeLibraryEditor(w, r, &input) {
 		return
 	}
-	if !validLabel(input.Name) || (!editing || input.MediaType != "") && !validMediaType(input.MediaType) || editing && (input.Revision < 1 || input.Enabled == nil || input.Source != nil || input.Sources != nil) {
+	if !validLabel(input.Name) || (!editing || input.MediaType != "") && !validMediaType(input.MediaType) || editing && (input.Revision < 1 || input.Enabled == nil || input.Source != nil) {
 		writeError(w, 400, "invalid_library")
 		return
 	}
@@ -155,8 +166,16 @@ func (api *mediaAPI) writeLibrary(w http.ResponseWriter, r *http.Request, user m
 		writeError(w, 400, "invalid_library_cover")
 		return
 	}
-	if !editing && !api.validateLibrarySources(w, &input) {
+	if (!editing || input.Sources != nil) && !api.validateLibrarySources(w, &input) {
 		return
+	}
+	if !editing {
+		for _, source := range input.Sources {
+			if source.ID != 0 || source.Revision != 0 {
+				writeError(w, 400, "invalid_source")
+				return
+			}
+		}
 	}
 	var id int64
 	if editing {
@@ -170,8 +189,15 @@ func (api *mediaAPI) writeLibrary(w http.ResponseWriter, r *http.Request, user m
 	if input.Enabled != nil {
 		enabled = *input.Enabled
 	}
-	ctx, cancel := databaseContext(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
+	if editing && input.Sources != nil {
+		var check int64
+		err := api.db.QueryRow(ctx, `SELECT revision FROM panelio_media.libraries WHERE server_id=$1 AND id=$2 AND revision=$3 AND kind='physical'`, api.serverID, id, input.Revision).Scan(&check)
+		if catalogError(w, err) || catalogError(w, api.cancelLibraryJobs(ctx, id)) {
+			return
+		}
+	}
 	tx, err := api.db.Begin(ctx)
 	if catalogError(w, err) {
 		return
@@ -188,6 +214,9 @@ func (api *mediaAPI) writeLibrary(w http.ResponseWriter, r *http.Request, user m
 			cover_content=CASE WHEN $7 THEN $9 ELSE cover_content END,
 			cover_type=CASE WHEN $7 THEN $10 ELSE cover_type END
 			WHERE server_id=$1 AND id=$2 AND revision=$5 RETURNING id`, api.serverID, id, input.Name, enabled, input.Revision, input.MediaType, cover.changed, cover.url, cover.content, cover.mime).Scan(&id)
+		}
+		if err == nil && input.Sources != nil {
+			err = api.replaceLibrarySources(ctx, tx, id, input.Sources)
 		}
 		if err == nil {
 			err = refreshAvailability(ctx, tx, api.serverID)
@@ -210,7 +239,7 @@ func (api *mediaAPI) writeLibrary(w http.ResponseWriter, r *http.Request, user m
 					name += " " + strconv.Itoa(index+1)
 				}
 			}
-			_, err = tx.Exec(ctx, `INSERT INTO panelio_media.sources(server_id,library_id,source_key,name,kind,root_path) VALUES($1,$2,$3,$4,$5,$6)`, api.serverID, id, randomID(), name, source.Kind, source.Root)
+			_, err = tx.Exec(ctx, `INSERT INTO panelio_media.sources(server_id,library_id,source_key,name,kind,root_path,display_path) VALUES($1,$2,$3,$4,$5,$6,$7)`, api.serverID, id, randomID(), name, source.Kind, source.Root, source.DisplayPath)
 		}
 	}
 	if err == nil {
@@ -225,7 +254,14 @@ func (api *mediaAPI) writeLibrary(w http.ResponseWriter, r *http.Request, user m
 	if editing {
 		w.WriteHeader(http.StatusNoContent)
 	} else {
-		writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+		rows, e := api.db.Query(ctx, `SELECT id FROM panelio_media.sources WHERE server_id=$1 AND library_id=$2 ORDER BY id`, api.serverID, id)
+		if catalogError(w, e) {
+			return
+		}
+		ids, e := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if !catalogError(w, e) {
+			writeJSON(w, http.StatusCreated, map[string]any{"id": id, "source_ids": ids, "revision": 1})
+		}
 	}
 }
 

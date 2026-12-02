@@ -36,6 +36,7 @@ type mediaAPI struct {
 	cacheHits           atomic.Int64
 	cacheMisses         atomic.Int64
 	imageHTTP           *http.Client
+	virtualHTTP         *http.Client
 	probeCommand        string
 	cacheSwept          time.Time
 	db                  *pgxpool.Pool
@@ -146,9 +147,9 @@ func (api *mediaAPI) handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
-		imageSources := "'self' data: https://image.tmdb.org"
+		imageSources := "'self' data: blob: https://image.tmdb.org"
 		if strings.HasPrefix(r.URL.Path, "/admin/") {
-			imageSources = "'self' data: https:"
+			imageSources = "'self' data: blob: https:"
 		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src "+imageSources+"; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		api.observeHTTP(api.identifyEntry(normalizeEmbyRequests(mux))).ServeHTTP(w, r)
@@ -186,11 +187,14 @@ func writeError(w http.ResponseWriter, status int, code string) {
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, value any) bool {
+	return decodeJSONLimit(w, r, value, 4096)
+}
+func decodeJSONLimit(w http.ResponseWriter, r *http.Request, value any, limit int64) bool {
 	if strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "json_required")
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	reader := json.NewDecoder(r.Body)
 	reader.DisallowUnknownFields()
 	if err := reader.Decode(value); err != nil {

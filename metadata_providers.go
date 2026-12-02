@@ -513,6 +513,7 @@ func parseLocalNFO(b []byte, id int64, g mediaGuess) (*providerMatch, error) {
 	var n struct {
 		XMLName   xml.Name
 		Title     string   `xml:"title"`
+		ShowTitle string   `xml:"showtitle"`
 		Plot      string   `xml:"plot"`
 		Year      string   `xml:"year"`
 		Premiered string   `xml:"premiered"`
@@ -565,6 +566,11 @@ func parseLocalNFO(b []byte, id int64, g mediaGuess) (*providerMatch, error) {
 	match := &providerMatch{Provider: "nfo", Kind: kind, ID: id, Document: doc}
 	if n.XMLName.Local == "episodedetails" {
 		match.Episode, _ = json.Marshal(map[string]any{"name": doc.Title, "overview": doc.Overview, "season_number": n.Season, "episode_number": n.Episode})
+		if title := strings.TrimSpace(n.ShowTitle); title != "" {
+			match.Document.Title = title
+		} else if g.Title != "" {
+			match.Document.Title = g.Title
+		}
 	}
 	return match, nil
 }

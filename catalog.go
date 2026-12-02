@@ -20,7 +20,7 @@ var mediaContentTypes = map[string]string{
 
 func seedCatalog(ctx context.Context, tx pgx.Tx, serverID int64) error {
 	_, err := tx.Exec(ctx, `INSERT INTO panelio_media.libraries(server_id,library_key,name,media_type)
-        VALUES($1,'builtin','本地媒体库','mixed') ON CONFLICT(server_id,library_key) DO NOTHING`, serverID)
+        SELECT $1,'builtin','本地媒体库','mixed' WHERE NOT EXISTS(SELECT 1 FROM panelio_media.library_tombstones WHERE server_id=$1 AND library_key='builtin') ON CONFLICT(server_id,library_key) DO NOTHING`, serverID)
 	if err != nil {
 		return err
 	}
@@ -60,7 +60,7 @@ func scanAllSources(ctx context.Context, tx pgx.Tx, root *os.Root, serverID int6
 		return 0, err
 	}
 	rows, err := tx.Query(ctx, `SELECT s.id,s.kind FROM panelio_media.sources s JOIN panelio_media.libraries l
-	 ON l.server_id=s.server_id AND l.id=s.library_id WHERE s.server_id=$1 AND s.enabled AND l.enabled ORDER BY s.id`, serverID)
+	 ON l.server_id=s.server_id AND l.id=s.library_id WHERE s.server_id=$1 AND s.enabled AND l.enabled AND s.kind<>'virtual' ORDER BY s.id`, serverID)
 	if err != nil {
 		return 0, err
 	}
@@ -112,7 +112,7 @@ func refreshAvailability(ctx context.Context, tx pgx.Tx, serverID int64) error {
         (SELECT i.id,EXISTS(SELECT 1 FROM panelio_media.source_entries e
           JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
           JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id
-          WHERE e.server_id=i.server_id AND e.item_id=i.id AND s.enabled AND l.enabled) AS available
+          WHERE e.server_id=i.server_id AND e.item_id=i.id AND s.enabled AND l.enabled AND s.kind<>'virtual') AS available
          FROM panelio_media.items i WHERE i.server_id=$1) x
         WHERE i.server_id=$1 AND i.id=x.id AND i.available IS DISTINCT FROM x.available`, serverID)
 	return err

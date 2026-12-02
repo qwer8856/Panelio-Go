@@ -144,6 +144,8 @@ type metadataDocument struct {
 	PosterPath    string            `json:"poster_path"`
 	BackdropPath  string            `json:"backdrop_path"`
 	Runtime       int               `json:"runtime"`
+	VoteAverage   float64           `json:"vote_average"`
+	IMDBID        string            `json:"imdb_id,omitempty"`
 	Genres        []struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
@@ -371,6 +373,9 @@ func (api *mediaAPI) runScrapeJob(ctx context.Context, job *catalogJob) error {
 	if !validScrapeConcurrency(concurrency) {
 		return &providerError{Code: "invalid_scrape_concurrency"}
 	}
+	if err := api.prepareScrapeSnapshot(ctx, job); err != nil {
+		return err
+	}
 	// Targeted jobs use a durable file snapshot, so grouping changes during scraping cannot expand the job.
 	var remaining int
 	err := api.db.QueryRow(ctx, "SELECT count(*) FROM panelio_media.items i WHERE "+catalogScrapeEligibility,
@@ -378,7 +383,9 @@ func (api *mediaAPI) runScrapeJob(ctx context.Context, job *catalogJob) error {
 	if err != nil {
 		return err
 	}
-	job.Result.Total = job.Result.Processed + remaining
+	if !job.Payload.Targeted {
+		job.Result.Total = job.Result.Processed + remaining
+	}
 	data, err := json.Marshal(job.Result)
 	if err != nil {
 		return err
@@ -438,7 +445,17 @@ func (api *mediaAPI) runScrapeJob(ctx context.Context, job *catalogJob) error {
 		// Commit in ID order. A failed earlier item never advances the persisted cursor past a gap.
 		for _, item := range batch {
 			if item.err != nil {
-				return item.err
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				var provider *providerError
+				if errors.As(item.err, &provider) && (strings.Contains(provider.Code, "rate_limited") || strings.Contains(provider.Code, "not_configured") || strings.Contains(provider.Code, "access_denied")) {
+					return item.err
+				}
+				if err = api.failScrapeFile(ctx, job, item); err != nil {
+					return err
+				}
+				continue
 			}
 			if err = api.saveMetadataMatch(ctx, job, item.id, item.revision, item.kind, item.providerID, item.guess, item.document, item.episode); err != nil {
 				return err

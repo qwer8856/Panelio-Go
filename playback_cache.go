@@ -309,7 +309,9 @@ func (api *mediaAPI) driveRange(ctx context.Context, drive *driveClient, file dr
 			return nil, errors.New("incomplete upstream range")
 		}
 		api.cacheMisses.Add(1)
-		_ = api.writeDiskCache("vfs", key, data, config.VFSMaxMB<<20, ttl)
+		if api.writeDiskCache("vfs", key, data, config.VFSMaxMB<<20, ttl) == nil && api.db != nil {
+			_, _ = api.db.Exec(ctx, `INSERT INTO panelio_media.cached_media_items(server_id,item_id,cache_key,expires_at) SELECT server_id,id,$3,clock_timestamp()+$4*interval '1 second' FROM panelio_media.items WHERE server_id=$1 AND remote_file_id=$2 ON CONFLICT(server_id,item_id) DO UPDATE SET cache_key=EXCLUDED.cache_key,expires_at=EXCLUDED.expires_at`, api.serverID, file.ID, key, ttl.Seconds())
+		}
 		return data, nil
 	})
 	if err != nil {

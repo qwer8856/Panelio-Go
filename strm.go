@@ -235,7 +235,7 @@ func (api *mediaAPI) writeSTRM(w http.ResponseWriter, r *http.Request, user medi
         WHERE i.server_id=$1 AND i.available AND EXISTS(SELECT 1 FROM panelio_media.source_entries e
             JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
             WHERE e.server_id=i.server_id AND e.item_id=i.id AND s.enabled AND s.library_id=$2)
-        ORDER BY i.id LIMIT 10001`, api.serverID, input.LibraryID, input.IncludeNFO && !scrape)
+        ORDER BY i.id`, api.serverID, input.LibraryID, input.IncludeNFO && !scrape)
 	if catalogError(w, err) {
 		return
 	}
@@ -279,10 +279,6 @@ func (api *mediaAPI) writeSTRM(w http.ResponseWriter, r *http.Request, user medi
 	}
 	if len(entries) == 0 {
 		writeError(w, 409, "strm_library_empty")
-		return
-	}
-	if len(entries) > 10000 {
-		writeError(w, 400, "strm_export_too_large")
 		return
 	}
 	if scrape || input.Store {

@@ -24,6 +24,7 @@ type scrapeResult struct {
 	Matched   int `json:"matched"`
 	Review    int `json:"review"`
 	Skipped   int `json:"skipped"`
+	Failed    int `json:"failed"`
 }
 
 func (api *mediaAPI) claimCatalogJob(parent context.Context) (*catalogJob, error) {
@@ -91,7 +92,8 @@ func (api *mediaAPI) finishCatalogJob(ctx context.Context, tx pgx.Tx, job *catal
 	if err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE panelio_media.catalog_jobs SET status='completed',result=$4,result_code='completed',
+	tag, err := tx.Exec(ctx, `UPDATE panelio_media.catalog_jobs SET status='completed',result=$4,
+        result_code=CASE WHEN coalesce(($4::jsonb->>'failed')::integer,0)>0 THEN 'completed_with_errors' ELSE 'completed' END,
         finished_at=clock_timestamp(),owner_token=NULL,lease_until=NULL WHERE server_id=$1 AND id=$2 AND owner_token=$3
         AND status='running' AND lease_until>clock_timestamp()`, api.serverID, job.ID, job.Owner, data)
 	if err == nil && tag.RowsAffected() != 1 {
@@ -99,7 +101,7 @@ func (api *mediaAPI) finishCatalogJob(ctx context.Context, tx pgx.Tx, job *catal
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `UPDATE panelio_media.scrape_job_items SET status='skipped',phase='skipped',updated_at=clock_timestamp()
-			WHERE server_id=$1 AND job_id=$2 AND status IN ('queued','running','failed')`, api.serverID, job.ID)
+			WHERE server_id=$1 AND job_id=$2 AND status IN ('queued','running')`, api.serverID, job.ID)
 	}
 	if err == nil {
 		err = catalogEvent(ctx, tx, api.serverID, job.ID, nil, "", "job_completed", "", "")
@@ -117,10 +119,6 @@ func (api *mediaAPI) runOneCatalogJob(parent context.Context) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(parent)
-	if job.Kind == "scrape" {
-		cancel()
-		ctx, cancel = context.WithTimeout(parent, 30*time.Minute)
-	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -225,6 +223,9 @@ func (api *mediaAPI) runSourceScanJob(ctx context.Context, job *catalogJob) erro
 		return err
 	}
 	if err = api.finishCatalogJob(ctx, tx, job, result); err != nil {
+		return err
+	}
+	if err = api.enqueueScannedScrape(ctx, tx, job); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

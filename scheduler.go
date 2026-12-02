@@ -91,6 +91,12 @@ func nextTaskTime(task taskDefinition, now time.Time) (time.Time, error) {
 
 func (api *mediaAPI) runBackgroundServices(ctx context.Context) {
 	workers := []func(context.Context){
+		func(ctx context.Context) {
+			api.repeatBackground(ctx, 5*time.Second, "virtual library refresh", api.runVirtualLibraries)
+		},
+		func(ctx context.Context) {
+			api.repeatBackground(ctx, 10*time.Second, "library cover rotation", api.runCoverRotations)
+		},
 		func(ctx context.Context) { api.repeatBackground(ctx, time.Second, "media probes", api.runMediaProbe) },
 		func(ctx context.Context) {
 			api.repeatBackground(ctx, time.Minute, "playback cache cleanup", api.cleanupPlaybackCaches)

@@ -59,6 +59,7 @@ function scrapeDescription(job){return job.payload.scope_name||job.root_path||jo
 function scrapeErrorText(code){return scrapeErrors[code]||('错误代码：'+code);}
 function scrapeJobActions(job,compact=false){
     const actions=element('div','scrape-row-actions');
+    if(job.kind==='scrape'&&['completed','failed','cancelled'].includes(job.status)&&(job.result?.failed||job.status==='failed'))actions.append(catalogButton('重试失败文件','retry-files-'+job.id,()=>catalogMutate('/api/v1/admin/catalog/jobs/'+job.id+'/retry-items','POST',{item_ids:[]})));
     for(const control of ({queued:['pause','cancel'],running:['pause','cancel'],paused:['resume','cancel'],failed:['retry']}[job.status]||[])){
         const button=catalogButton(({pause:'暂停',cancel:'取消',resume:'继续',retry:'重试'})[control],job.id+'-'+control,()=>{
             if(control==='cancel')confirmAction('取消任务','取消任务 #'+job.id+'，已经入库的媒体资料将保留。',()=>request('/api/v1/admin/catalog/jobs/'+job.id+'/control',catalogJSON('POST',{action:control})));
@@ -83,7 +84,7 @@ function renderScrapeWorkspace(data,counters){
         const status=element('td','scrape-status-cell');status.append(scrapeBadge(job.status));
         const progress=element('td','scrape-progress-cell'),result=job.result||{};
         if(job.kind==='scrape'){
-            const track=element('progress');track.max=Math.max(1,result.total||result.processed||1);track.value=result.processed||0;track.setAttribute('aria-label','已入库文件进度');progress.append(element('span','',(result.processed||0)+' / '+(result.total??'—')),track,element('small','','匹配 '+(result.matched||0)+' · 待确认 '+(result.review||0)+' · 跳过 '+(result.skipped||0)));
+            const track=element('progress');track.max=Math.max(1,result.total||result.processed||1);track.value=result.processed||0;track.setAttribute('aria-label','已处理文件进度');progress.append(element('span','',(result.processed||0)+' / '+(result.total??'—')),track,element('small','','匹配 '+(result.matched||0)+' · 待确认 '+(result.review||0)+' · 跳过 '+(result.skipped||0)+' · 失败 '+(result.failed||0)));
         }else progress.append(element('small','',resultText(job)));
         const time=element('td','scrape-time-cell',dateText(job.created_at));time.title=dateText(job.created_at);
         const note=element('td','scrape-note-cell');if(job.result_code&&job.result_code!=='completed')note.append(element('span','error-message',job.result_code==='execution_failed'&&job.kind!=='scrape'?'旧任务未保存具体异常':scrapeErrorText(job.result_code)));

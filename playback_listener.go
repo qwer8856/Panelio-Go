@@ -30,7 +30,7 @@ func normalizeEmbyRequests(next http.Handler) http.Handler {
 
 func isEmbyPath(value string) bool {
 	parts := strings.Split(strings.ToLower(strings.TrimPrefix(value, "/")), "/")
-	return len(parts) > 0 && allowedFilter(parts[0], "emby", "system", "users", "items", "videos", "sessions")
+	return len(parts) > 0 && allowedFilter(parts[0], "emby", "system", "users", "items", "videos", "sessions", "shows")
 }
 
 func isPlaybackPath(value string) bool {

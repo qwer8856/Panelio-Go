@@ -70,6 +70,8 @@ func (api *mediaAPI) registerEmbyRoutes(mux *http.ServeMux) {
 		register("GET "+prefix+"/Items/{itemID}/PlaybackInfo", api.protect(false, api.embyPlaybackInfo))
 		register("POST "+prefix+"/Items/{itemID}/PlaybackInfo", api.protect(false, api.embyPlaybackInfo))
 		register("GET "+prefix+"/Items/{itemID}/Images/Primary", api.protect(false, api.embyImage))
+		register("GET "+prefix+"/Shows/{itemID}/Seasons", api.protect(false, api.embyShowChildren))
+		register("GET "+prefix+"/Shows/{itemID}/Episodes", api.protect(false, api.embyShowChildren))
 		register("GET "+prefix+"/Items/{itemID}/Download", api.protect(false, api.embyDownload))
 		register("GET "+prefix+"/Videos/{itemID}/stream", api.protect(false, api.embyStream))
 		register("GET "+prefix+"/Sessions", api.protect(false, api.embySessions))
@@ -212,7 +214,7 @@ func (api *mediaAPI) embyViews(w http.ResponseWriter, r *http.Request, user medi
 	}
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
-	rows, err := api.db.Query(ctx, `SELECT l.id,l.name,l.media_type,count(DISTINCT i.id) FROM panelio_media.libraries l LEFT JOIN panelio_media.sources s ON s.server_id=l.server_id AND s.library_id=l.id AND s.enabled LEFT JOIN panelio_media.source_entries e ON e.server_id=s.server_id AND e.source_id=s.id LEFT JOIN panelio_media.items i ON i.server_id=e.server_id AND i.id=e.item_id AND i.available WHERE l.server_id=$1 AND l.enabled GROUP BY l.id,l.name,l.media_type ORDER BY l.id`, api.serverID)
+	rows, err := api.db.Query(ctx, `SELECT l.id,l.name,l.media_type,count(DISTINCT i.id),l.revision,(l.cover_content IS NOT NULL OR l.cover_url<>'') FROM panelio_media.libraries l LEFT JOIN panelio_media.sources s ON s.server_id=l.server_id AND s.library_id=l.id AND s.enabled LEFT JOIN panelio_media.source_entries e ON e.server_id=s.server_id AND e.source_id=s.id LEFT JOIN panelio_media.items i ON i.server_id=e.server_id AND i.id=e.item_id AND i.available WHERE l.server_id=$1 AND l.enabled GROUP BY l.id,l.name,l.media_type ORDER BY l.id`, api.serverID)
 	if catalogError(w, err) {
 		return
 	}
@@ -221,10 +223,15 @@ func (api *mediaAPI) embyViews(w http.ResponseWriter, r *http.Request, user medi
 		var id int64
 		var name, mediaType string
 		var children int64
-		if err = rows.Scan(&id, &name, &mediaType, &children); err != nil {
+		var revision int64
+		var hasCover bool
+		if err = rows.Scan(&id, &name, &mediaType, &children, &revision, &hasCover); err != nil {
 			break
 		}
 		items = append(items, map[string]any{"Name": name, "ServerId": embyUUID(api.serverID), "Id": libraryCollectionID(id), "Type": "CollectionFolder", "CollectionType": map[string]string{"movie": "movies", "tv": "tvshows", "mixed": "mixed"}[mediaType], "IsFolder": true, "ChildCount": children})
+		if hasCover {
+			items[len(items)-1]["ImageTags"] = map[string]string{"Primary": strconv.FormatInt(revision, 10)}
+		}
 	}
 	rows.Close()
 	if catalogError(w, err) {
@@ -307,6 +314,9 @@ func (api *mediaAPI) embyItems(w http.ResponseWriter, r *http.Request, user medi
 	if parentText == "" {
 		parentText = r.URL.Query().Get("ParentID")
 	}
+	if api.embyLibraryChildren(w, r, user, parentText) {
+		return
+	}
 	parent := int64(0)
 	if parentText != "" {
 		parsed, err := strconv.ParseInt(strings.TrimPrefix(parentText, "library-"), 10, 64)
@@ -383,6 +393,9 @@ func (api *mediaAPI) embyItems(w http.ResponseWriter, r *http.Request, user medi
 }
 func (api *mediaAPI) embyItemGet(w http.ResponseWriter, r *http.Request, user mediaUser) {
 	if !api.embyAuthorizeUser(w, r, user) {
+		return
+	}
+	if api.embyWorkGet(w, r, user) {
 		return
 	}
 	if text := r.PathValue("itemID"); strings.HasPrefix(text, "library-") {
@@ -777,6 +790,9 @@ func (api *mediaAPI) embyCapabilities(w http.ResponseWriter, r *http.Request, us
 }
 
 func (api *mediaAPI) embyImage(w http.ResponseWriter, r *http.Request, user mediaUser) {
+	if api.embyLibraryImage(w, r, user) {
+		return
+	}
 	id, err := embyItemID(r)
 	if err != nil {
 		writeError(w, 404, "item_not_found")

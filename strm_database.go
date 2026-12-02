@@ -62,7 +62,7 @@ func (api *mediaAPI) finishSTRMGeneration(ctx context.Context, job *catalogJob) 
  JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
  WHERE e.server_id=i.server_id AND e.item_id=i.id AND s.enabled AND s.library_id=$2 ORDER BY s.id LIMIT 1) loc ON true
  WHERE i.server_id=$1 AND i.available
- ORDER BY i.id LIMIT 10001`, api.serverID, input.LibraryID, input.IncludeNFO)
+ ORDER BY i.id`, api.serverID, input.LibraryID, input.IncludeNFO)
 	if err != nil {
 		return err
 	}
@@ -112,9 +112,6 @@ func (api *mediaAPI) finishSTRMGeneration(ctx context.Context, job *catalogJob) 
 	}
 	if len(files) == 0 {
 		return &providerError{Code: "strm_library_empty"}
-	}
-	if len(files) > 10000 {
-		return &providerError{Code: "strm_export_too_large"}
 	}
 	// Publish preparation independently; success remains atomic with stored files.
 	if err = tx.Rollback(ctx); err != nil {

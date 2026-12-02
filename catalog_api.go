@@ -41,6 +41,20 @@ func (api *mediaAPI) registerCatalogRoutes(mux *http.ServeMux) {
 	}{
 		{"GET /api/v1/admin/libraries", api.listLibraries}, {"POST /api/v1/admin/libraries", api.createLibrary},
 		{"PATCH /api/v1/admin/libraries/{id}", api.configureLibrary},
+		{"DELETE /api/v1/admin/libraries/{id}", api.deleteLibrary},
+		{"POST /api/v1/admin/libraries/{id}/ingest", api.ingestLibrary},
+		{"GET /api/v1/admin/library-runs/{id}", api.libraryRun},
+		{"GET /api/v1/admin/libraries/{id}/works", api.libraryWorks},
+		{"GET /api/v1/admin/libraries/{id}/works/{work}", api.libraryWorkDetail},
+		{"POST /api/v1/admin/virtual-libraries", api.writeVirtualLibrary},
+		{"PATCH /api/v1/admin/virtual-libraries/{id}", api.writeVirtualLibrary},
+		{"POST /api/v1/admin/virtual-libraries/{id}/refresh", api.refreshVirtualLibrary},
+		{"GET /api/v1/admin/libraries/{id}/cover-design", api.getCoverDesign},
+		{"PUT /api/v1/admin/libraries/{id}/cover-design", api.putCoverDesign},
+		{"POST /api/v1/admin/libraries/{id}/cover-render", api.renderCoverDesign},
+		{"POST /api/v1/admin/libraries/{id}/cover-rotate", api.rotateCoverDesign},
+		{"POST /api/v1/admin/libraries/{id}/cover-assets", api.uploadCoverAsset},
+		{"GET /api/v1/admin/libraries/{id}/cover-assets/{asset}", api.getCoverAsset},
 		{"GET /api/v1/admin/libraries/{id}/cover", api.libraryCover},
 		{"POST /api/v1/admin/libraries/{id}/scan", api.scanLibraries}, {"POST /api/v1/admin/libraries/scan", api.scanLibraries},
 		{"POST /api/v1/admin/sources", api.createSource}, {"PATCH /api/v1/admin/sources/{id}", api.configureSource},
@@ -54,6 +68,7 @@ func (api *mediaAPI) registerCatalogRoutes(mux *http.ServeMux) {
 		{"GET /api/v1/admin/catalog/jobs/{id}/events", api.catalogJobEvents},
 		{"DELETE /api/v1/admin/catalog/jobs/{id}", api.deleteCatalogJob},
 		{"POST /api/v1/admin/catalog/jobs/{id}/control", api.controlCatalogJob},
+		{"POST /api/v1/admin/catalog/jobs/{id}/retry-items", api.retryScrapeFiles},
 		{"GET /api/v1/items/{id}/metadata", api.getMetadata},
 		{"POST /api/v1/admin/items/{id}/match", api.requestMetadataMatch},
 		{"GET /api/v1/admin/strm/exports", api.listSTRMExports}, {"POST /api/v1/admin/strm/exports", api.exportSTRM},
@@ -91,7 +106,8 @@ func catalogAudit(ctx context.Context, tx pgx.Tx, serverID, actorID, targetID in
 func (api *mediaAPI) listLibraries(w http.ResponseWriter, r *http.Request, user mediaUser) {
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
-	libraries, err := api.db.Query(ctx, `SELECT l.id,l.name,l.media_type,l.enabled,l.revision,l.cover_url,(l.cover_content IS NOT NULL) AS has_cover,
+	libraries, err := api.db.Query(ctx, `SELECT l.id,l.name,l.media_type,l.enabled,l.revision,l.cover_url,(l.cover_content IS NOT NULL) AS has_cover,l.kind,l.description,l.virtual_config,l.virtual_status,l.virtual_updated_at,
+		(SELECT count(DISTINCT w.work_key) FROM panelio_media.library_work_items w WHERE w.server_id=l.server_id AND w.library_id=l.id) AS work_count,
         (SELECT count(DISTINCT e.item_id) FROM panelio_media.sources s JOIN panelio_media.source_entries e
         ON e.server_id=s.server_id AND e.source_id=s.id JOIN panelio_media.items i ON i.server_id=e.server_id AND i.id=e.item_id
         WHERE s.server_id=l.server_id AND s.library_id=l.id AND s.enabled AND i.available) AS item_count
@@ -103,7 +119,7 @@ func (api *mediaAPI) listLibraries(w http.ResponseWriter, r *http.Request, user 
 	if catalogError(w, err) {
 		return
 	}
-	sources, err := api.db.Query(ctx, `SELECT id,library_id,name,kind,root_path,enabled,revision,last_scan_at,last_full_scan_at
+	sources, err := api.db.Query(ctx, `SELECT id,library_id,name,kind,root_path,display_path,enabled,revision,last_scan_at,last_full_scan_at
         FROM panelio_media.sources WHERE server_id=$1 ORDER BY id`, api.serverID)
 	if catalogError(w, err) {
 		return
@@ -295,6 +311,7 @@ func (api *mediaAPI) catalogItems(w http.ResponseWriter, r *http.Request, user m
 }
 
 type catalogPayload struct {
+	RunID        int64        `json:"run_id,omitempty"`
 	Targeted     bool         `json:"targeted,omitempty"`
 	TargetItemID int64        `json:"target_item_id,omitempty"`
 	Directory    *string      `json:"directory,omitempty"`
@@ -330,6 +347,7 @@ func enqueueCatalogJob(ctx context.Context, tx pgx.Tx, serverID, actorID int64, 
 }
 func (api *mediaAPI) createCatalogJob(w http.ResponseWriter, r *http.Request, user mediaUser) {
 	var input struct {
+		WorkKey     string   `json:"work_key"`
 		ItemID      int64    `json:"item_id"`
 		Directory   *string  `json:"directory"`
 		Refresh     bool     `json:"refresh"`
@@ -340,6 +358,10 @@ func (api *mediaAPI) createCatalogJob(w http.ResponseWriter, r *http.Request, us
 		LibraryID   int64    `json:"library_id"`
 	}
 	if !decodeJSON(w, r, &input) {
+		return
+	}
+	if input.WorkKey != "" && (input.Kind != "scrape" || !workKeyPattern.MatchString(input.WorkKey) || input.LibraryID <= 0 || input.Directory != nil || input.ItemID != 0) {
+		writeError(w, 400, "invalid_catalog_job")
 		return
 	}
 	if (input.Kind != "scan_full" && input.Kind != "scan_incremental" && input.Kind != "scrape") || input.SourceID < 0 || input.LibraryID < 0 {
@@ -396,8 +418,20 @@ func (api *mediaAPI) createCatalogJob(w http.ResponseWriter, r *http.Request, us
 		if err == nil && input.SourceID > 0 {
 			err = tx.QueryRow(ctx, `SELECT id FROM panelio_media.sources WHERE server_id=$1 AND library_id=$2 AND id=$3 AND enabled FOR SHARE`, api.serverID, input.LibraryID, input.SourceID).Scan(&checkID)
 		}
-		if err == nil && (input.ItemID > 0 || input.Directory != nil || input.SourceID > 0) {
-			targetIDs, payload.ScopeName, err = api.targetCatalogItemIDs(ctx, tx, input.LibraryID, input.SourceID, input.Directory, input.ItemID)
+		if err == nil && (input.WorkKey != "" || input.ItemID > 0 || input.Directory != nil || input.SourceID > 0) {
+			if input.WorkKey != "" {
+				var rows pgx.Rows
+				rows, err = tx.Query(ctx, `SELECT DISTINCT item_id FROM panelio_media.library_work_items WHERE server_id=$1 AND library_id=$2 AND work_key=$3 AND ($4::bigint=0 OR source_id=$4) ORDER BY item_id`, api.serverID, input.LibraryID, input.WorkKey, input.SourceID)
+				if err == nil {
+					targetIDs, err = pgx.CollectRows(rows, pgx.RowTo[int64])
+				}
+				if err == nil && len(targetIDs) == 0 {
+					err = pgx.ErrNoRows
+				}
+				payload.ScopeName = "影视作品"
+			} else {
+				targetIDs, payload.ScopeName, err = api.targetCatalogItemIDs(ctx, tx, input.LibraryID, input.SourceID, input.Directory, input.ItemID)
+			}
 			payload.Targeted = true
 			sort.Slice(targetIDs, func(i, j int) bool { return targetIDs[i] < targetIDs[j] })
 			hash := sha256.Sum256([]byte(fmt.Sprint(input.LibraryID, ":", input.SourceID, ":", targetIDs)))

@@ -40,7 +40,7 @@ func (api *mediaAPI) scanLibraries(w http.ResponseWriter, r *http.Request, user 
 			return
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT s.id,s.kind FROM panelio_media.sources s JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id WHERE s.server_id=$1 AND s.enabled AND l.enabled AND ($2::bigint=0 OR l.id=$2) ORDER BY s.id FOR SHARE OF s,l`, api.serverID, id)
+	rows, err := tx.Query(ctx, `SELECT s.id,s.kind FROM panelio_media.sources s JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id WHERE s.server_id=$1 AND s.enabled AND l.enabled AND s.kind<>'virtual' AND ($2::bigint=0 OR l.id=$2) ORDER BY s.id FOR SHARE OF s,l`, api.serverID, id)
 	if catalogError(w, err) {
 		return
 	}
@@ -87,7 +87,12 @@ func (api *mediaAPI) scanLibraries(w http.ResponseWriter, r *http.Request, user 
 func libraryCollectionID(id int64) string { return "library-" + strconv.FormatInt(id, 10) }
 func (api *mediaAPI) embyLibrary(ctx context.Context, id int64) (map[string]any, error) {
 	var name, kind string
-	var count int64
-	err := api.db.QueryRow(ctx, `SELECT l.name,l.media_type,count(DISTINCT i.id) FROM panelio_media.libraries l LEFT JOIN panelio_media.sources s ON s.server_id=l.server_id AND s.library_id=l.id AND s.enabled LEFT JOIN panelio_media.source_entries e ON e.server_id=s.server_id AND e.source_id=s.id LEFT JOIN panelio_media.items i ON i.server_id=e.server_id AND i.id=e.item_id AND i.available WHERE l.server_id=$1 AND l.id=$2 AND l.enabled GROUP BY l.id`, api.serverID, id).Scan(&name, &kind, &count)
-	return map[string]any{"Id": libraryCollectionID(id), "Name": name, "ServerId": embyUUID(api.serverID), "Type": "CollectionFolder", "CollectionType": map[string]string{"movie": "movies", "tv": "tvshows", "mixed": "mixed"}[kind], "IsFolder": true, "ChildCount": count}, err
+	var count, revision int64
+	var hasCover bool
+	err := api.db.QueryRow(ctx, `SELECT l.name,l.media_type,count(DISTINCT i.id),l.revision,(l.cover_content IS NOT NULL OR l.cover_url<>'') FROM panelio_media.libraries l LEFT JOIN panelio_media.sources s ON s.server_id=l.server_id AND s.library_id=l.id AND s.enabled LEFT JOIN panelio_media.source_entries e ON e.server_id=s.server_id AND e.source_id=s.id LEFT JOIN panelio_media.items i ON i.server_id=e.server_id AND i.id=e.item_id AND i.available WHERE l.server_id=$1 AND l.id=$2 AND l.enabled GROUP BY l.id`, api.serverID, id).Scan(&name, &kind, &count, &revision, &hasCover)
+	dto := map[string]any{"Id": libraryCollectionID(id), "Name": name, "ServerId": embyUUID(api.serverID), "Type": "CollectionFolder", "CollectionType": map[string]string{"movie": "movies", "tv": "tvshows", "mixed": "mixed"}[kind], "IsFolder": true, "ChildCount": count}
+	if hasCover {
+		dto["ImageTags"] = map[string]string{"Primary": strconv.FormatInt(revision, 10)}
+	}
+	return dto, err
 }
