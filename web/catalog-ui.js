@@ -123,15 +123,7 @@ function openCatalogForm(title,fields,action,hint) {
     byId('catalog-save').hidden = false;byId('catalog-save').disabled = false;byId('catalog-dialog').showModal();
 }
 const catalogJSON = (method,body) => ({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-function openLibraryForm(item) {
-    const fields = [{key:'name',label:'媒体库名称',value:item?.name || ''}];
-    fields.push(item ? {key:'enabled',label:'启用媒体库',type:'checkbox',value:item.enabled} : {key:'media_type',label:'媒体类型',options:[['mixed','混合媒体'],['movie','电影'],['tv','剧集']]});
-    if(!item)fields.push({key:'kind',label:'存储来源',options:[['local','本地目录'],['google_drive','Google Drive 文件夹']]},{key:'root_path',label:'目录路径 / 云盘文件夹 ID',value:'.',required:false,maxLength:2048});
-    openCatalogForm(item ? '编辑媒体库' : '新建媒体库',fields,data => request('/api/v1/admin/libraries' + (item ? '/' + item.id : ''),catalogJSON(item ? 'PATCH' : 'POST',{name:data.get('name'),...(item ? {enabled:data.has('enabled'),revision:item.revision} : {media_type:data.get('media_type'),source:{kind:data.get('kind'),root_path:data.get('root_path')}})})), '启用的媒体库会显示在 Emby 客户端中。创建后可单库扫描，或一次扫描所有媒体库。');
-    if(!item){const kind=byId('catalog-fields').querySelector('[name=kind]'),root=byId('catalog-fields').querySelector('[name=root_path]');kind.addEventListener('change',()=>{root.value=kind.value==='local'?'.':'';root.placeholder=kind.value==='local'?'媒体根目录内的相对路径':'留空使用 Google Drive 默认文件夹';});}
-    if(!item)attachLibrarySourcePicker(true);
-    if(typeof styleMediaEditor==='function')styleMediaEditor('library',item);
-}
+function openLibraryForm(item) { openLibraryEditor(item); }
 function openSourceForm(item,libraryID) {
     const fields = [{key:'name',label:'来源名称',value:item?.name || ''}];
     if (item) fields.push({key:'enabled',label:'启用来源',type:'checkbox',value:item.enabled});else fields.push({key:'library_id',label:'所属媒体库',options:libraryOptions()},{key:'kind',label:'存储来源',options:[['local','本地目录'],['google_drive','Google Drive 文件夹']]},{key:'root_path',label:'目录路径 / Drive 文件夹 ID',value:'.',maxLength:2048,required:false});

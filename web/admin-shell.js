@@ -82,6 +82,7 @@ function prepareAdminShell(previous,route){
     }
     const actions=byId('workspace-page-actions');
     if(page==='access')actions.append(workspaceButton('添加云盘','plus',()=>storagePicker.showModal(),'button primary'));
+    if(typeof prepareLibraryPage==='function')prepareLibraryPage(previous);
     if(page==='tasks')actions.append(workspaceButton('全局流水','tasks',openParityTaskRuns));
     if(page==='settings')actions.append(adminShellControls['parity-settings-state']);
     if(page==='scraping'){

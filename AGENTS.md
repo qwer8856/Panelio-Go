@@ -5,6 +5,12 @@
 
 ## 2026-12-02 参考站现场核对
 
+- 用户指出媒体库主体仍旧，后续本批新增`library-workbench.js/css`重做左库导航、未选库空状态、顶部新增、
+  内容/来源表格、收起及新建/编辑弹窗。封面支持HTTPS URL或2MiB PNG/JPEG，新增库支持多来源原子创建。
+  schema20新增library_presentation_v20.sql，旧source单字段及旧PATCH请求保留兼容，虚拟库仍禁用；不跨物理目录合并作品。
+  独立验收18926/16926及PG测试库位于外层Panelio-library-ui-20261202；不得将夹具/测试源码/真实env进入Git。
+  后端5个相关race测试通过17.004s，go vet通过；19→20及重复迁移保留原库/来源。仍未发布新的数字镜像。
+
 - 用户已在 Codex 浏览器登录参考站，已只读查看20个导航入口及主要页签/弹窗；未改动参考站数据或授权。
 - `web/admin-shell.js/css`统一后台布局和控件位置；`adminPageRoutes`支持参考站对应hash路径，原短hash继续兼容。
   这是前端路由兼容，后端仍为Panelio的`/api/v1/`，不得声称已经复制YiYi私有API契约。

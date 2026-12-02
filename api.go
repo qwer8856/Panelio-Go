@@ -146,7 +146,11 @@ func (api *mediaAPI) handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://image.tmdb.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		imageSources := "'self' data: https://image.tmdb.org"
+		if strings.HasPrefix(r.URL.Path, "/admin/") {
+			imageSources = "'self' data: https:"
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src "+imageSources+"; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		api.observeHTTP(api.identifyEntry(normalizeEmbyRequests(mux))).ServeHTTP(w, r)
 	})
 }

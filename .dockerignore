@@ -21,6 +21,7 @@
 !scrape_activity_v17.sql
 !console_logs_v18.sql
 !playback_cache_v19.sql
+!library_presentation_v20.sql
 !web/
 !web/**
 !web/assets/

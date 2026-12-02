@@ -129,6 +129,7 @@ function prepareWorkspacePage(previous,route){
 }
 function clearWorkspaceUI(){
     if(typeof clearAdminShell==='function')clearAdminShell();
+    if(typeof resetLibraryWorkbench==='function')resetLibraryWorkbench();
     if(typeof clearSidebarParity==='function')clearSidebarParity();
     if(typeof clearNodesWorkbench==='function')clearNodesWorkbench();
     clearMediaWorkspaces();
