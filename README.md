@@ -3,7 +3,7 @@
 Go / PostgreSQL / Redis 媒体服务与管理后台。目标仓库：
 [qwer8856/Panelio-Go](https://github.com/qwer8856/Panelio-Go)。
 
-**当前为开发版本，数据库 schema 为 16。** Docker 镜像为 `gongjuren8856/panelio-go:1.0.1`（亦提供 `latest`），
+**当前为开发版本，数据库 schema 为 18。** 当前打包版本为 `gongjuren8856/panelio-go:1.0.2`（发布时同步更新 `latest`），
 首次安装推荐使用下方的 1Panel 镜像编排，无需在服务器编译源码。
 已支持本地多媒体库、全量/增量扫描、TMDB / TVDB / 本地 NFO
 匹配与豆瓣兼容接口、STRM、Google Drive 浏览与分块下载、MP 整理文件经内置服务上传到 Drive、Telegram Bot/Webhook 和持久通知。
@@ -116,7 +116,7 @@ unset panelio_admin_password
 `.env` 必须实际存在于 `/opt/panel-go/.env`；
 1Panel 自己保存编排文件的目录可以是 `/opt/1panel/docker/compose/paneliogo`，
 因为该编排使用绝对路径加载配置和数据。不要把编排 YAML 保存为 `.env`，两者是不同文件。
-该文件直接拉取 `gongjuren8856/panelio-go:1.0.1`，迁移服务和面板共用镜像。
+该文件直接拉取 `gongjuren8856/panelio-go:1.0.2`，迁移服务和面板共用镜像。
 PostgreSQL 与 Redis 使用官方镜像；`migrate` 成功退出后有 3 个长期运行容器。
 
 先通过 SSH 准备配置模板和目录；已有 `.env` 时保留原文件和加密密钥：
@@ -164,7 +164,11 @@ chown 999:1000 /opt/panel-go/redis/data
 规则沿用实际接口，规则可在本页保存。VFS/图片缓存、播放时异步元数据探测、远程节点部署和 302
 拓扑尚未接入，相关页面显示当前状态。Google 检测指标是 TLS 连接时延，不表示下载吞吐速度。
 
-Compose 默认固定 `gongjuren8856/panelio-go:1.0.1`。使用滚动版本时，将文件中两处应用镜像
+每次新打包递增版本，顺序为 `1.0.1 → … → 1.0.10 → 1.1.1 → … → 1.10.10 → 2.0.1`，之后依此类推。
+`VERSION` 记录当前打包版本，数字版本只对应一次打包，后续新包不覆盖旧标签；上传失败时可以重试推送同一包。
+构建镜像时使用 `--build-arg APP_VERSION=<VERSION 中的版本>`，并同步更新部署编排及 `latest`。
+
+Compose 默认固定 `gongjuren8856/panelio-go:1.0.2`。使用滚动版本时，将文件中两处应用镜像
 一起改为 `gongjuren8856/panelio-go:latest`。正式更新前备份 PostgreSQL、`.env` 和媒体文件：
 
 ```bash

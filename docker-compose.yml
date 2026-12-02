@@ -1,6 +1,6 @@
 services:
   migrate:
-    image: gongjuren8856/panelio-go:1.0.1
+    image: gongjuren8856/panelio-go:1.0.2
     platform: linux/amd64
     restart: "no"
     command: ["migrate"]
@@ -15,7 +15,7 @@ services:
       - backend
 
   panelio:
-    image: gongjuren8856/panelio-go:1.0.1
+    image: gongjuren8856/panelio-go:1.0.2
     platform: linux/amd64
     restart: unless-stopped
     env_file:
