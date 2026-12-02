@@ -275,7 +275,7 @@ function renderTaskContent() {
     const search = byId('task-search').value.trim().toLowerCase();
     byId('task-count').textContent = taskDefinitions.length;
     byId('task-list').replaceChildren(...taskDefinitions.filter(task =>
-        (task.name + task.category + task.description).toLowerCase().includes(search)).map(task => {
+        (task.name + task.category + task.description).toLowerCase().includes(search) && (typeof parityTaskMatches!=='function'||parityTaskMatches(task))).map(task => {
         const button = element('button','task-choice' + (task.id === selectedTaskId && !taskFailureHistory ? ' selected' : ''));
         button.dataset.taskFocus = 'choice-' + task.id;
         const header = element('span','task-choice-title');

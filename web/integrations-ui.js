@@ -60,6 +60,7 @@ function integrationError(error){return storageErrors[error.error]||errorMessage
 function statusBadge(status){return element('span','badge '+({completed:'success',failed:'danger',running:'blue',paused:''})[status],storageStates[status]||status);}
 
 function renderStorageJobs(data,integrations,counters){
+    if(typeof sidebarLayout!=='undefined')sidebarLayout.storage=data;
     integrationData=integrations;
     byId('storage-list').replaceChildren(...data.jobs.map(job=>{
         const row=element('article','catalog-job');const heading=element('div','catalog-row-heading');

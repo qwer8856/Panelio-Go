@@ -435,6 +435,7 @@ async function loadPage() {
             taskRuns = selectedRuns?.runs || [];
             renderTasks();
         }
+        if(typeof renderSidebarParity==='function')renderSidebarParity();
         notify('');
     } catch (error) {
         if (error.name === 'AbortError' || version !== loadingVersion) return;

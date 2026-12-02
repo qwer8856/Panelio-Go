@@ -366,7 +366,7 @@ func (api *mediaAPI) listStorageJobs(w http.ResponseWriter, r *http.Request, use
 	}
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
-	rows, err := api.db.Query(ctx, `SELECT id,kind,file_name,size_bytes,offset_bytes,status,attempts,result_code,result_file_id,created_at,finished_at,available_at,source_relative_path,target_relative_path
+	rows, err := api.db.Query(ctx, `SELECT id,kind,file_name,size_bytes,offset_bytes,status,attempts,result_code,result_file_id,created_at,finished_at,available_at,source_relative_path,COALESCE(NULLIF(target_relative_path,''),destination_relative_path)
 		FROM panelio_media.storage_jobs WHERE server_id=$1 AND ($2='' OR kind=$2) AND ($3='' OR status=$3)
 		ORDER BY id DESC LIMIT $4 OFFSET $5`, api.serverID, kind, status, limit, offset)
 	if err != nil {

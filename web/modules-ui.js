@@ -62,6 +62,7 @@ function moduleActions(form,onSave,extra=[]) {
 }
 function moduleCards(cards){byId('summary').replaceChildren(...cards.map(summaryCard));}
 function renderModulePage(data,access,view=page) {
+    if(typeof sidebarLayout!=='undefined')sidebarLayout.payloads[view]=data;
     if(page==='shares'){
         moduleCards([['分享来源','Google Drive','单个可访问文件','cloud','#shares'],['保存目标','本地传输目录','复用可恢复下载队列','disk','#storage'],['账号权限','OAuth 授权','不修改原文件分享设置','shield','#access'],['完成核验','大小 / MD5','可在存储任务追踪进度','tasks','#storage']]);return;
     }
@@ -125,7 +126,7 @@ function renderModulePage(data,access,view=page) {
         }));
         if(!data.subtitles.length)byId('subtitle-list').append(element('p','empty','暂无已关联字幕，可上传本地字幕并指定媒体 ID'));
         setModulePagination('subtitle',data.subtitles.length);
-        moduleCards([['本页字幕',data.subtitles.length+' 条','已关联的媒体字幕','media','#subtitles'],['字幕格式','SRT / VTT / ASS','UTF-8 文本','tasks','#subtitles'],['存储方式','PostgreSQL','可下载并核对原文','disk','#subtitles'],['单文件限制','1 MiB','上传后按 SHA-256 去重','shield','#subtitles']]);
+        moduleCards([['本页字幕',data.subtitles.length+' 条','已关联的媒体字幕','media','#subtitles'],['字幕格式','SRT / VTT / ASS','UTF-8 文本','tasks','#subtitles'],['字幕保存','关联媒体','可下载并核对原文','disk','#subtitles'],['单文件限制','1 MiB','重复内容自动去重','shield','#subtitles']]);
     }
     if(page==='logs') {
         byId('system-log-list').replaceChildren(...data.logs.map(log=>{const row=element('article','catalog-job');row.append(element('strong','',log.component+' · '+log.code),element('p','muted',({info:'信息',warning:'警告',error:'错误'})[log.level]+' · '+dateText(log.created_at)+' · #'+log.id));return row;}));
@@ -162,7 +163,7 @@ async function submitModule(form,url,body) {
         if(currentUser!==identity||page!==currentPage||moduleEpoch!==epoch)return;
         moduleDirty=false;moduleBusy=false;moduleState=null;await loadPage();notify('配置已保存，并用于后续请求');
     }catch(error){if(currentUser===identity&&page===currentPage&&moduleEpoch===epoch)notify(error.message);}
-    finally{for(const input of form.querySelectorAll('input[type=password]'))input.value='';if(moduleEpoch===epoch){moduleBusy=false;for(const control of form.querySelectorAll('input,button,textarea'))control.disabled=false;}}
+    finally{for(const input of form.querySelectorAll('input[type=password]'))input.value='';if(moduleEpoch===epoch){moduleBusy=false;for(const control of form.querySelectorAll('input,button,textarea'))control.disabled=false;if(page==='settings'&&typeof renderParitySettings==='function')renderParitySettings();}}
 }
 function saveModuleForm(event,module) {
     event.preventDefault();if(!moduleState)return;
@@ -198,6 +199,7 @@ byId('share-form').addEventListener('submit',async event=>{
     try{const result=await request('/api/v1/admin/shares/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({link:byId('share-link').value})});
         if(epoch!==moduleEpoch||identity!==currentUser||page!=='shares')return;resolvedShare=result.file;
         byId('share-result').replaceChildren(element('strong','',result.file.name),element('p','muted',formatBytes(result.file.size_bytes)+' · '+result.file.id),integrationButton('加入本地下载队列',()=>queueDriveDownload(resolvedShare)));
+        if(typeof recordSidebarShare==='function')recordSidebarShare(result.file);
     }catch(error){if(epoch===moduleEpoch&&identity===currentUser)notify(error.message);}
     finally{if(epoch===moduleEpoch)moduleBusy=false;byId('share-resolve').disabled=false;}
 });
