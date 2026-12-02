@@ -175,6 +175,12 @@ func (api *mediaAPI) saveModuleSettings(w http.ResponseWriter, r *http.Request, 
 			writeError(w, 400, "invalid_playback_settings")
 			return
 		}
+		address, err := playbackAddress(api.playbackBaseListen, config.ListenPort)
+		if err != nil || (api.webListen != "" && listenPort(address) == listenPort(api.webListen)) {
+			writeError(w, 400, "playback_port_conflicts_with_web")
+			return
+		}
+		config.PublicURL = strings.TrimRight(config.PublicURL, "/")
 		for _, kind := range []string{"vfs", "images"} {
 			if (kind == "vfs" && config.VFSEnabled) || (kind == "images" && config.ImageEnabled) {
 				if err := api.cacheWritable(kind); err != nil {

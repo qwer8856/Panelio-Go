@@ -115,7 +115,7 @@ func (api *mediaAPI) listLibraries(w http.ResponseWriter, r *http.Request, user 
 	if catalogError(w, err) {
 		return
 	}
-	writeJSON(w, 200, map[string]any{"libraries": items, "sources": sourceItems, "google_drive_configured": api.integrationSnapshot().drive.enabled(), "tmdb_configured": api.tmdbSnapshot() != nil && api.tmdbSnapshot().token != "", "metadata_providers": api.metadataProviderStatus(), "scrape_providers": config.Providers, "scrape_concurrency": config.Concurrency, "strm_configured": api.publicAddress(r.Context()) != "", "strm_database_ready": len(api.integrationSnapshot().transferKey) == 32})
+	writeJSON(w, 200, map[string]any{"libraries": items, "sources": sourceItems, "google_drive_configured": api.integrationSnapshot().drive.enabled(), "tmdb_configured": api.tmdbSnapshot() != nil && api.tmdbSnapshot().token != "", "metadata_providers": api.metadataProviderStatus(), "scrape_providers": config.Providers, "scrape_concurrency": config.Concurrency, "strm_configured": api.playbackPublicAddress(r.Context()) != "", "strm_database_ready": len(api.integrationSnapshot().transferKey) == 32})
 }
 func (api *mediaAPI) createLibrary(w http.ResponseWriter, r *http.Request, user mediaUser) {
 	var input struct {

@@ -44,30 +44,39 @@ func embyHeaderValue(value string) string {
 }
 
 func (api *mediaAPI) registerEmbyRoutes(mux *http.ServeMux) {
+	register := func(pattern string, handler http.HandlerFunc) {
+		parts := strings.Split(pattern, "/")
+		for i := 1; i < len(parts); i++ {
+			if !strings.HasPrefix(parts[i], "{") {
+				parts[i] = strings.ToLower(parts[i])
+			}
+		}
+		mux.HandleFunc(strings.Join(parts, "/"), handler)
+	}
 	for _, prefix := range []string{"", "/emby"} {
-		mux.HandleFunc("GET "+prefix+"/System/Info/Public", api.embyPublicInfo)
-		mux.HandleFunc("POST "+prefix+"/Users/AuthenticateByName", api.embyAuthenticate)
-		mux.HandleFunc("GET "+prefix+"/System/Info", api.protect(false, api.embySystemInfo))
-		mux.HandleFunc("GET "+prefix+"/Users/Me", api.protect(false, api.embyUserMe))
-		mux.HandleFunc("GET "+prefix+"/Users/{userID}/Views", api.protect(false, api.embyViews))
-		mux.HandleFunc("GET "+prefix+"/Users/{userID}/Items", api.protect(false, api.embyItems))
-		mux.HandleFunc("GET "+prefix+"/Users/{userID}/Items/{itemID}", api.protect(false, api.embyItemGet))
-		mux.HandleFunc("GET "+prefix+"/Users/{userID}/Items/{itemID}/PlaybackPosition", api.protect(false, api.embyPlaybackPosition))
-		mux.HandleFunc("GET "+prefix+"/Users/{userID}/Items/{itemID}/UserData", api.protect(false, api.embyUserDataGet))
-		mux.HandleFunc("POST "+prefix+"/Users/{userID}/Items/{itemID}/UserData", api.protect(false, api.embyUserDataPost))
-		mux.HandleFunc("POST "+prefix+"/Users/{userID}/Items/{itemID}/Played", api.protect(false, api.embyPlayed))
-		mux.HandleFunc("GET "+prefix+"/Items", api.protect(false, api.embyItems))
-		mux.HandleFunc("GET "+prefix+"/Items/{itemID}", api.protect(false, api.embyItemGet))
-		mux.HandleFunc("GET "+prefix+"/Items/{itemID}/PlaybackInfo", api.protect(false, api.embyPlaybackInfo))
-		mux.HandleFunc("POST "+prefix+"/Items/{itemID}/PlaybackInfo", api.protect(false, api.embyPlaybackInfo))
-		mux.HandleFunc("GET "+prefix+"/Items/{itemID}/Images/Primary", api.protect(false, api.embyImage))
-		mux.HandleFunc("GET "+prefix+"/Items/{itemID}/Download", api.protect(false, api.embyDownload))
-		mux.HandleFunc("GET "+prefix+"/Videos/{itemID}/stream", api.protect(false, api.embyStream))
-		mux.HandleFunc("GET "+prefix+"/Sessions", api.protect(false, api.embySessions))
-		mux.HandleFunc("POST "+prefix+"/Sessions/Playing", api.protect(false, api.embyPlaying))
-		mux.HandleFunc("POST "+prefix+"/Sessions/Playing/Progress", api.protect(false, api.embyProgress))
-		mux.HandleFunc("POST "+prefix+"/Sessions/Playing/Stopped", api.protect(false, api.embyStopped))
-		mux.HandleFunc("POST "+prefix+"/Sessions/Capabilities/Full", api.protect(false, api.embyCapabilities))
+		register("GET "+prefix+"/System/Info/Public", api.embyPublicInfo)
+		register("POST "+prefix+"/Users/AuthenticateByName", api.embyAuthenticate)
+		register("GET "+prefix+"/System/Info", api.protect(false, api.embySystemInfo))
+		register("GET "+prefix+"/Users/Me", api.protect(false, api.embyUserMe))
+		register("GET "+prefix+"/Users/{userID}/Views", api.protect(false, api.embyViews))
+		register("GET "+prefix+"/Users/{userID}/Items", api.protect(false, api.embyItems))
+		register("GET "+prefix+"/Users/{userID}/Items/{itemID}", api.protect(false, api.embyItemGet))
+		register("GET "+prefix+"/Users/{userID}/Items/{itemID}/PlaybackPosition", api.protect(false, api.embyPlaybackPosition))
+		register("GET "+prefix+"/Users/{userID}/Items/{itemID}/UserData", api.protect(false, api.embyUserDataGet))
+		register("POST "+prefix+"/Users/{userID}/Items/{itemID}/UserData", api.protect(false, api.embyUserDataPost))
+		register("POST "+prefix+"/Users/{userID}/Items/{itemID}/Played", api.protect(false, api.embyPlayed))
+		register("GET "+prefix+"/Items", api.protect(false, api.embyItems))
+		register("GET "+prefix+"/Items/{itemID}", api.protect(false, api.embyItemGet))
+		register("GET "+prefix+"/Items/{itemID}/PlaybackInfo", api.protect(false, api.embyPlaybackInfo))
+		register("POST "+prefix+"/Items/{itemID}/PlaybackInfo", api.protect(false, api.embyPlaybackInfo))
+		register("GET "+prefix+"/Items/{itemID}/Images/Primary", api.protect(false, api.embyImage))
+		register("GET "+prefix+"/Items/{itemID}/Download", api.protect(false, api.embyDownload))
+		register("GET "+prefix+"/Videos/{itemID}/stream", api.protect(false, api.embyStream))
+		register("GET "+prefix+"/Sessions", api.protect(false, api.embySessions))
+		register("POST "+prefix+"/Sessions/Playing", api.protect(false, api.embyPlaying))
+		register("POST "+prefix+"/Sessions/Playing/Progress", api.protect(false, api.embyProgress))
+		register("POST "+prefix+"/Sessions/Playing/Stopped", api.protect(false, api.embyStopped))
+		register("POST "+prefix+"/Sessions/Capabilities/Full", api.protect(false, api.embyCapabilities))
 	}
 }
 
@@ -147,25 +156,25 @@ func (api *mediaAPI) embyAuthenticate(w http.ResponseWriter, r *http.Request) {
 	}
 	client := safeLogText(r.Header.Get("X-Emby-Client"), 128)
 	if client == "" {
-		client = safeLogText(mediaBrowserParameter(r.Header.Get("Authorization"), "Client"), 128)
+		client = safeLogText(mediaBrowserParameter(mediaBrowserAuthorization(r), "Client"), 128)
 	}
 	if client == "" {
 		client = "Emby compatible client"
 	}
 	device := safeLogText(r.Header.Get("X-Emby-Device-Name"), 128)
 	if device == "" {
-		device = safeLogText(mediaBrowserParameter(r.Header.Get("Authorization"), "Device"), 128)
+		device = safeLogText(mediaBrowserParameter(mediaBrowserAuthorization(r), "Device"), 128)
 	}
 	deviceID := safeLogText(r.Header.Get("X-Emby-Device-Id"), 128)
 	if deviceID == "" {
-		deviceID = safeLogText(mediaBrowserParameter(r.Header.Get("Authorization"), "DeviceId"), 128)
+		deviceID = safeLogText(mediaBrowserParameter(mediaBrowserAuthorization(r), "DeviceId"), 128)
 	}
 	if deviceID == "" {
 		deviceID = "unknown"
 	}
 	version := safeLogText(r.Header.Get("X-Emby-Client-Version"), 64)
 	if version == "" {
-		version = safeLogText(mediaBrowserParameter(r.Header.Get("Authorization"), "Version"), 64)
+		version = safeLogText(mediaBrowserParameter(mediaBrowserAuthorization(r), "Version"), 64)
 	}
 	connection := hex.EncodeToString(sum[:])
 	_, _ = api.db.Exec(ctx, `INSERT INTO panelio_media.emby_connections(token_hash,server_id,user_id,connection_id,client,version,device,device_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(token_hash) DO NOTHING`, sum[:], api.serverID, user.ID, connection, client, version, device, deviceID)
@@ -539,7 +548,7 @@ func (api *mediaAPI) embyPlaybackInfo(w http.ResponseWriter, r *http.Request, us
 	tokenHash := sha256.Sum256([]byte(token))
 	deviceID := safeLogText(r.Header.Get("X-Emby-Device-Id"), 128)
 	if deviceID == "" {
-		deviceID = safeLogText(mediaBrowserParameter(r.Header.Get("Authorization"), "DeviceId"), 128)
+		deviceID = safeLogText(mediaBrowserParameter(mediaBrowserAuthorization(r), "DeviceId"), 128)
 	}
 	client := safeLogText(r.Header.Get("X-Emby-Client"), 128)
 	device := safeLogText(r.Header.Get("X-Emby-Device-Name"), 128)

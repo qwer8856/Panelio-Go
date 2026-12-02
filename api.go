@@ -27,6 +27,9 @@ import (
 var webFiles embed.FS
 
 type mediaAPI struct {
+	webListen           string
+	playbackListen      string
+	playbackBaseListen  string
 	cacheRoot           string
 	cacheMu             sync.Mutex
 	cacheFetch          singleflight.Group
@@ -144,7 +147,7 @@ func (api *mediaAPI) handler() http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://image.tmdb.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-		api.observeHTTP(api.identifyEntry(mux)).ServeHTTP(w, r)
+		api.observeHTTP(api.identifyEntry(normalizeEmbyRequests(mux))).ServeHTTP(w, r)
 	})
 }
 

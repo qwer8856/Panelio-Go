@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -142,7 +141,7 @@ func (api *mediaAPI) listPlaybackEntries(w http.ResponseWriter, r *http.Request,
 		if catalogError(w, readErr) {
 			return
 		}
-		writeJSON(w, 200, map[string]any{"entries": entries, "builtin_line": api.lineKey, "current_node_key": api.nodeKey, "node_profile": savedModule{revision, preferences}, "listen": os.Getenv("PANELIO_MEDIA_LISTEN"), "encryption_available": len(api.integrationSnapshot().transferKey) == 32})
+		writeJSON(w, 200, map[string]any{"entries": entries, "builtin_line": api.lineKey, "current_node_key": api.nodeKey, "node_profile": savedModule{revision, preferences}, "listen": api.playbackListen, "web_listen": api.webListen, "encryption_available": len(api.integrationSnapshot().transferKey) == 32})
 	}
 }
 func (api *mediaAPI) savePlaybackEntry(w http.ResponseWriter, r *http.Request, user mediaUser) {
@@ -309,7 +308,7 @@ func (api *mediaAPI) playbackProxyConfig(w http.ResponseWriter, r *http.Request,
 	if catalogError(w, err) {
 		return
 	}
-	text := "# Place inside the prefix location forwarding to Panelio.\n# End the location path with /; the trailing / below removes that prefix.\n# Replace the upstream with your container address.\nproxy_pass http://panelio-go:8097/;\nproxy_set_header Host $host;\nproxy_set_header X-Panelio-Entry-Token " + string(token) + ";\nproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\nproxy_buffering off;\nproxy_read_timeout 3600s;\n"
+	text := "# 播放域名的 location 配置；网页管理使用另一个域名转发到 8097。\n# host 网络的同机反代可将 panelio-go 替换为 127.0.0.1。\n# 如使用路径前缀，location 和 proxy_pass 均以 / 结尾，以移除入口前缀。\nproxy_pass " + api.playbackUpstream(ctx) + ";\nproxy_http_version 1.1;\nproxy_set_header Host $host;\nproxy_set_header X-Panelio-Entry-Token " + string(token) + ";\nproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\nproxy_set_header X-Forwarded-Proto $scheme;\nproxy_set_header X-Forwarded-Port $server_port;\nproxy_buffering off;\nproxy_read_timeout 3600s;\n"
 	if err = catalogAuditExec(ctx, api, user.ID, id, "entry_config_viewed"); catalogError(w, err) {
 		return
 	}
@@ -382,7 +381,7 @@ func (api *mediaAPI) availableUserLines(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	if (policy == "all" || (policy == "selected" && allowedFilter(api.lineKey, lines...))) && globalAllowed(api.lineKey) {
-		if public := api.publicAddress(ctx); public != "" {
+		if public := api.playbackPublicAddress(ctx); public != "" {
 			filtered = append([]map[string]any{{"line_key": api.lineKey, "name": api.nodeName, "base_url": public, "health": "healthy"}}, filtered...)
 		}
 	}

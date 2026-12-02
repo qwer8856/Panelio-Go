@@ -205,7 +205,7 @@ func (api *mediaAPI) writeSTRM(w http.ResponseWriter, r *http.Request, user medi
 			}
 		}
 	}
-	if api.publicAddress(r.Context()) == "" {
+	if api.playbackPublicAddress(r.Context()) == "" {
 		writeError(w, 409, "strm_not_configured")
 		return
 	}
@@ -321,7 +321,7 @@ func (api *mediaAPI) writeSTRM(w http.ResponseWriter, r *http.Request, user medi
 			err = createErr
 			break
 		}
-		_, err = fmt.Fprintf(file, "%s/api/v1/strm/%d/%d/stream?key=%s\n", api.publicAddress(r.Context()), exportID, item.ID, token)
+		_, err = fmt.Fprintf(file, "%s/api/v1/strm/%d/%d/stream?key=%s\n", api.playbackPublicAddress(r.Context()), exportID, item.ID, token)
 		if err != nil {
 			break
 		}

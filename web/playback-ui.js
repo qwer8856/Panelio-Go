@@ -1,5 +1,23 @@
 'use strict';
-Object.assign(errorMessages,{invalid_playback_settings:'请检查缓存容量、有效期和探测参数',cache_directory_unavailable:'缓存目录不可写，请检查 /cache 挂载与权限',media_probe_disabled:'请先在节点播放设置中启用元数据探测',image_upstream_unavailable:'图片服务暂时不可达'});
+Object.assign(errorMessages,{playback_port_conflicts_with_web:'播放端口须与网页端口不同，请检查端口设置'});
+async function renderPlaybackListenerForm(){
+ const target=byId('node-setting-content'),identity=currentUser,version=nodesWorkbench.version;
+ target.append(element('p','nodes-feature-caption','正在读取网页与播放监听地址…'));
+ try{
+  const status=await request('/api/v1/admin/playback/status');
+  if(identity!==currentUser||version!==nodesWorkbench.version||page!=='nodes')return;
+  target.replaceChildren();const saved=status.settings,config={...saved.data},listener=status.listener;
+  target.append(element('p','nodes-feature-caption','网页管理与 Emby 服务使用独立端口。SenPlayer 等客户端的登录、媒体列表和播放都连接播放入口。'));
+  const form=element('form','nodes-policy-form'),stats=element('div','nodes-playback-stats');
+  stats.append(element('strong','','当前运行地址'),element('p','','网页管理：'+listener.web_listen),element('p','','Emby 播放：'+listener.playback_listen));form.append(stats);
+  const port=workspaceField(form,'listen_port','播放监听端口',config.listen_port||'','number');port.min=1024;port.max=65535;port.step='1';port.placeholder='留空使用部署默认值（6097）';port.closest('label').append(element('small','muted','修改端口后重启应用容器生效，同时修改 Docker 端口映射和反代上游；网页端口保持 8097。'));
+  const publicURL=workspaceField(form,'public_url','播放公开 HTTPS 地址',config.public_url||'','url');publicURL.placeholder='https://media.example.com';publicURL.closest('label').append(element('small','muted','填写指向播放端口的公开入口，供 STRM 和默认用户线路使用。留空沿用系统公开地址，该地址也须转发播放接口。'));
+  const footer=element('div','nodes-policy-footer'),message=element('p',listener.restart_required?'nodes-inline-info':'',listener.restart_required?'端口修改已保存，重启后监听 '+listener.configured_listen:'配置已读取'),save=element('button','button primary','保存配置');save.type='submit';footer.append(message,save);form.append(footer);
+  form.addEventListener('input',()=>{message.className='';message.textContent='有未保存修改';});
+  form.addEventListener('submit',async event=>{event.preventDefault();if(nodesWorkbench.busy)return;const values=new FormData(form);config.listen_port=Number(values.get('listen_port')||0);config.public_url=String(values.get('public_url')||'').trim();nodesWorkbench.busy=true;save.disabled=true;message.textContent='正在保存…';try{const result=await request('/api/v1/admin/settings/playback',workspaceJSON('PUT',{revision:saved.revision,data:config}));if(identity!==currentUser||version!==nodesWorkbench.version)return;saved.revision=result.revision;const fresh=await request('/api/v1/admin/playback/status');if(identity!==currentUser||version!==nodesWorkbench.version)return;message.className='success-message';message.textContent=fresh.listener.restart_required?'已保存。重启应用容器后监听 '+fresh.listener.configured_listen+'；请同步端口映射和反代上游。':'已保存，当前监听端口保持运行。';}catch(error){if(identity===currentUser&&version===nodesWorkbench.version){message.className='error-message';message.textContent=error.message;}}finally{nodesWorkbench.busy=false;save.disabled=false;}});target.append(form);
+ }catch(error){if(identity===currentUser&&version===nodesWorkbench.version)target.replaceChildren(element('p','error-message',error.message));}
+}
+Object.assign(errorMessages,{invalid_playback_settings:'请检查播放端口、HTTPS 地址、缓存容量和探测参数',cache_directory_unavailable:'缓存目录不可写，请检查 /cache 挂载与权限',media_probe_disabled:'请先在节点播放设置中启用元数据探测',image_upstream_unavailable:'图片服务暂时不可达'});
 async function renderNodesPlaybackForm(feature){
  const target=byId('node-setting-content'),identity=currentUser,version=nodesWorkbench.version;target.append(element('p','nodes-feature-caption','正在读取当前服务配置与实际运行状态…'));
  try{const status=await request('/api/v1/admin/playback/status');if(identity!==currentUser||version!==nodesWorkbench.version||page!=='nodes')return;target.replaceChildren();const saved=status.settings,config={...saved.data},form=element('form','nodes-policy-form');

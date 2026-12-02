@@ -22,8 +22,8 @@ LABEL org.opencontainers.image.title="Panelio Go" \
     org.opencontainers.image.revision="${VCS_REF}"
 COPY --from=build /out/panelio-media /usr/local/bin/panelio-media
 USER 65532:65532
-ENV PANELIO_MEDIA_LISTEN=0.0.0.0:8097
-EXPOSE 8097
+ENV PANELIO_MEDIA_LISTEN=0.0.0.0:8097 PANELIO_MEDIA_PLAYBACK_LISTEN=0.0.0.0:6097
+EXPOSE 8097 6097
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
     CMD ["/usr/local/bin/panelio-media", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/panelio-media"]

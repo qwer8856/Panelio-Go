@@ -190,13 +190,22 @@ func (api *mediaAPI) login(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"user": user, "access_token": token, "expires_at": expires})
 }
 
+func mediaBrowserAuthorization(r *http.Request) string {
+	for _, name := range []string{"Authorization", "X-Emby-Authorization", "X-MediaBrowser-Authorization"} {
+		if value := r.Header.Get(name); value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
 func requestToken(r *http.Request) (string, bool) {
-	if header := r.Header.Get("Authorization"); header != "" {
+	if header := mediaBrowserAuthorization(r); header != "" {
 		parts := strings.Fields(header)
 		if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
 			return parts[1], false
 		}
-		if strings.EqualFold(parts[0], "MediaBrowser") {
+		if len(parts) > 0 && strings.EqualFold(parts[0], "MediaBrowser") {
 			if token := mediaBrowserParameter(header, "Token"); token != "" {
 				return token, false
 			}
@@ -208,7 +217,7 @@ func requestToken(r *http.Request) (string, bool) {
 	if token := r.Header.Get("X-MediaBrowser-Token"); token != "" {
 		return token, false
 	}
-	if strings.HasPrefix(strings.ToLower(r.URL.Path), "/emby/") {
+	if isEmbyPath(r.URL.Path) {
 		if token := r.URL.Query().Get("api_key"); token != "" {
 			return token, false
 		}
@@ -238,10 +247,10 @@ func embyTokenRequest(r *http.Request) bool {
 	if r.Header.Get("X-Emby-Token") != "" || r.Header.Get("X-MediaBrowser-Token") != "" {
 		return true
 	}
-	if strings.HasPrefix(strings.ToLower(r.URL.Path), "/emby/") && r.URL.Query().Get("api_key") != "" {
+	if isEmbyPath(r.URL.Path) && r.URL.Query().Get("api_key") != "" {
 		return true
 	}
-	return strings.HasPrefix(strings.ToLower(r.Header.Get("Authorization")), "mediabrowser ")
+	return strings.HasPrefix(strings.ToLower(mediaBrowserAuthorization(r)), "mediabrowser ")
 }
 
 func (api *mediaAPI) touchEmbyConnection(r *http.Request, user mediaUser, token string) {
@@ -250,19 +259,19 @@ func (api *mediaAPI) touchEmbyConnection(r *http.Request, user mediaUser, token 
 	}
 	client := safeLogText(r.Header.Get("X-Emby-Client"), 128)
 	if client == "" {
-		client = safeLogText(mediaBrowserParameter(r.Header.Get("Authorization"), "Client"), 128)
+		client = safeLogText(mediaBrowserParameter(mediaBrowserAuthorization(r), "Client"), 128)
 	}
 	device := safeLogText(r.Header.Get("X-Emby-Device-Name"), 128)
 	if device == "" {
-		device = safeLogText(mediaBrowserParameter(r.Header.Get("Authorization"), "Device"), 128)
+		device = safeLogText(mediaBrowserParameter(mediaBrowserAuthorization(r), "Device"), 128)
 	}
 	deviceID := safeLogText(r.Header.Get("X-Emby-Device-Id"), 128)
 	if deviceID == "" {
-		deviceID = safeLogText(mediaBrowserParameter(r.Header.Get("Authorization"), "DeviceId"), 128)
+		deviceID = safeLogText(mediaBrowserParameter(mediaBrowserAuthorization(r), "DeviceId"), 128)
 	}
 	version := safeLogText(r.Header.Get("X-Emby-Client-Version"), 64)
 	if version == "" {
-		version = safeLogText(mediaBrowserParameter(r.Header.Get("Authorization"), "Version"), 64)
+		version = safeLogText(mediaBrowserParameter(mediaBrowserAuthorization(r), "Version"), 64)
 	}
 	sum := sha256.Sum256([]byte(token))
 	connection := hex.EncodeToString(sum[:])

@@ -28,6 +28,7 @@ services:
       - .env
     ports:
       - "127.0.0.1:8097:8097"
+      - "127.0.0.1:6097:6097"
     volumes:
       - ./panelio/media:/media:ro
       - ./panelio/downloads:/downloads:ro

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net/http"
 	"os"
 	"os/signal"
 	"regexp"
@@ -246,6 +245,19 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return errors.New("media dependencies are unavailable; check schema migration and configured Redis")
 	}
+	api.webListen = addr
+	api.playbackBaseListen = os.Getenv("PANELIO_MEDIA_PLAYBACK_LISTEN")
+	playback, _, err := api.playbackConfig(ctx)
+	if err != nil || !validPlaybackSettings(playback) {
+		return errors.New("could not load playback settings")
+	}
+	api.playbackListen, err = playbackAddress(api.playbackBaseListen, playback.ListenPort)
+	if err != nil {
+		return err
+	}
+	if listenPort(addr) == listenPort(api.playbackListen) {
+		return errors.New("management and playback ports must be different")
+	}
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	workerDone := make(chan struct{})
 	go func() {
@@ -256,27 +268,8 @@ func run(ctx context.Context, args []string) error {
 		stopWorker()
 		<-workerDone
 	}()
-	server := &http.Server{
-		Addr: addr, Handler: api.handler(), ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
-		MaxHeaderBytes: 32 << 10,
-	}
-	shutdown := make(chan struct{})
-	go func() {
-		defer close(shutdown)
-		<-ctx.Done()
-		deadline, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := server.Shutdown(deadline); err != nil {
-			_ = server.Close()
-		}
-	}()
-	log.Printf("Panelio media API listening on %s", addr)
-	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	<-shutdown
-	return nil
+	log.Printf("Panelio management listening on %s; Emby playback listening on %s", addr, api.playbackListen)
+	return serveMediaListeners(ctx, addr, api.playbackListen, api.managementHandler(), api.playbackHandler())
 }
 
 func migrate(ctx context.Context, db *pgxpool.Pool, serverID int64) error {

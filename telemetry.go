@@ -108,7 +108,8 @@ func (api *mediaAPI) observeHTTP(next http.Handler) http.Handler {
 		if (strings.HasPrefix(r.URL.Path, "/api/v1/items/") || strings.HasPrefix(r.URL.Path, "/api/v1/strm/")) && strings.HasSuffix(r.URL.Path, "/stream") {
 			kind = "stream"
 		}
-		if (strings.HasPrefix(strings.ToLower(r.URL.Path), "/videos/") && strings.HasSuffix(strings.ToLower(r.URL.Path), "/stream") || strings.HasPrefix(strings.ToLower(r.URL.Path), "/items/") && strings.HasSuffix(strings.ToLower(r.URL.Path), "/download")) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		embyPath := strings.TrimPrefix(strings.ToLower(r.URL.Path), "/emby")
+		if (strings.HasPrefix(embyPath, "/videos/") && strings.HasSuffix(embyPath, "/stream") || strings.HasPrefix(embyPath, "/items/") && strings.HasSuffix(embyPath, "/download")) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			kind = "stream"
 		}
 		trace := &httpObservation{}

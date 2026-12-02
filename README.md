@@ -3,7 +3,7 @@
 Go / PostgreSQL / Redis 媒体服务与管理后台。目标仓库：
 [qwer8856/Panelio-Go](https://github.com/qwer8856/Panelio-Go)。
 
-**当前为开发版本，数据库 schema 为 19。** 当前打包版本为 `gongjuren8856/panelio-go:1.0.3`（发布时同步更新 `latest`），
+**当前为开发版本，数据库 schema 为 19。** 当前打包版本为 `gongjuren8856/panelio-go:1.0.4`（发布时同步更新 `latest`），
 首次安装推荐使用下方的 1Panel 镜像编排，无需在服务器编译源码。
 已支持本地多媒体库、全量/增量扫描、TMDB / TVDB / 本地 NFO
 匹配与豆瓣兼容接口、STRM、Google Drive 浏览与分块下载、MP 整理文件经内置服务上传到 Drive、Telegram Bot/Webhook 和持久通知。
@@ -105,7 +105,7 @@ unset panelio_admin_password
 若文件名不是默认的 `compose.yml` / `docker-compose.yml`，加上 `-f 实际编排文件名`。
 账号按 `PANELIO_MEDIA_SERVER_ID` 隔离，该 ID 初始化后保持固定。
 
-管理入口为 `https://你的域名/admin/`。默认只将服务发布到宿主机 `127.0.0.1:8097`，
+管理入口为 `https://你的管理域名/admin/`。网页默认发布到宿主机 `127.0.0.1:8097`，播放为`127.0.0.1:6097`，
 通过 HTTPS 反代访问，反代保留正确的 Host；Cookie 默认 Secure。仅本机 HTTP 验证时才设置
 `PANELIO_MEDIA_COOKIE_SECURE=false`。需要真实来源 IP 时，填入实际受控反代的 CIDR，
 不要将整个互联网设置为可信代理。
@@ -116,7 +116,7 @@ unset panelio_admin_password
 `.env` 必须实际存在于 `/opt/panel-go/.env`；
 1Panel 自己保存编排文件的目录可以是 `/opt/1panel/docker/compose/paneliogo`，
 因为该编排使用绝对路径加载配置和数据。不要把编排 YAML 保存为 `.env`，两者是不同文件。
-该文件直接拉取 `gongjuren8856/panelio-go:1.0.3`，迁移服务和面板共用镜像。
+该文件直接拉取 `gongjuren8856/panelio-go:1.0.4`，迁移服务和面板共用镜像。
 PostgreSQL 与 Redis 使用官方镜像；`migrate` 成功退出后有 3 个长期运行容器。
 
 先通过 SSH 准备配置模板和目录；已有 `.env` 时保留原文件和加密密钥：
@@ -158,16 +158,26 @@ chown 999:1000 /opt/panel-go/redis/data
 
 “节点与分流”按节点概况、节点管理与播放设置组织。本机“内置媒体服务”随 Panelio 容器运行，
 负责文件读取、扫库刮削和 Emby 登录/媒体列表/播放接口；不会额外创建一个容器。用户通过可达的
-节点线路或手动反代入口连接此服务。节点名称可以编辑，监听地址与内置线路标识由部署环境决定。
+节点线路或手动反代入口连接此服务。节点名称可以编辑，内置线路标识由部署环境决定。
+网页管理默认监听8097；Emby登录、媒体浏览、播放、图片和STRM播放监听6097。
+“播放设置 → 播放端口”可保存1024–65535的端口，重启应用后生效；留空使用
+`PANELIO_MEDIA_PLAYBACK_LISTEN`（默认`0.0.0.0:6097`），保存值优先于环境变量。
+网页端口与播放端口不能相同。端口被占用时应用启动报出明确错误，不会只启动网页服务。
+修改后必须同步Compose的`ports`和反代上游，例如改为6197时映射`127.0.0.1:6197:6197`。
+播放公开HTTPS地址也在此处设置，供STRM和默认用户线路使用；留空沿用系统公开地址，
+该地址也必须能转发播放接口。Telegram回调继续使用系统公开地址和网页端口。
 节点管理支持角色筛选、搜索、卡片/表格视图、详情、手动地址编辑、健康检测和反代配置。
 新增反代地址时，名称自定、用途选择“接入入口”，域名填写 `media.example.com`，协议 HTTPS，
 端口和路径通常留空。先将域名指向实际反代服务器，并在 1Panel 创建 HTTPS 反代站点。
 保存入口后点击“反代配置”，把生成的 `X-Panelio-Entry-Token` 等配置放到该站点转发的 location 中。
 该令牌由面板生成，只保存在反代配置中；用户使用普通账号登录，不需要填写此令牌。
-同机 OpenResty 使用 host 网络时，上游可为 `http://127.0.0.1:8097/`；使用容器桥接网络时，
-先将 OpenResty 加入 `panelio-go-web`，上游使用 `http://panelio-go:8097/`。
+播放域名同机 OpenResty 使用 host 网络时，上游为 `http://127.0.0.1:6097/`；使用容器桥接网络时，
+先将 OpenResty 加入 `panelio-go-web`，上游使用 `http://panelio-go:6097/`。管理域名继续转发8097。
 远端反代须使用它可达的面板上游地址，不能填写远端机器自己的 `127.0.0.1`。
-保存并重载反代后检测入口 `/health`，Emby 客户端填写该入口的 HTTPS 地址和面板创建的普通账号。
+保存并重载反代后检测入口 `/health` 和 `/emby/System/Info/Public`（后者应返回JSON和HTTP200）。
+Emby客户端填写播放入口的HTTPS根地址，通常使用443；不要填写`/admin/`。
+管理员和普通用户均可用已有账号登录Emby兼容接口；错误密码为401，404应检查域名、路径、上游和镜像版本。
+Emby路径大小写兼容，支持`/System/Info/Public`与`/emby/system/info/public`；管理接口不会暴露在播放端口。
 仅保存地址记录不会创建网站、证书、DNS 或反代服务；“播放出口”目前尚未接入。
 播放设置采用左侧功能分类、右侧配置与状态，手机端分“功能/配置”两步；CDN 连通性检测和访问并发
 规则沿用实际接口，规则可在本页保存。VFS 文件缓存、图片缓存和播放时后台 FFprobe 探测已接入；
@@ -177,7 +187,7 @@ chown 999:1000 /opt/panel-go/redis/data
 `VERSION` 记录当前打包版本，数字版本只对应一次打包，后续新包不覆盖旧标签；上传失败时可以重试推送同一包。
 构建镜像时使用 `--build-arg APP_VERSION=<VERSION 中的版本>`，并同步更新部署编排及 `latest`。
 
-Compose 默认固定 `gongjuren8856/panelio-go:1.0.3`。使用滚动版本时，将文件中两处应用镜像
+Compose 默认固定 `gongjuren8856/panelio-go:1.0.4`。使用滚动版本时，将文件中两处应用镜像
 一起改为 `gongjuren8856/panelio-go:latest`。正式更新前备份 PostgreSQL、`.env` 和媒体文件：
 
 ```bash
@@ -292,7 +302,8 @@ TMDB 默认使用官方 API `https://api.themoviedb.org/3`。部署者在 `.env`
 数据库 STRM 导出中的逻辑目录，不是宿主机文件。准备与成功分开记录，成功日志与 STRM/NFO 入库
 在同一事务提交，事务失败时不留下成功记录。日志不包含播放授权链接或密钥。
 
-STRM 需要在“系统配置”保存公开 HTTPS 地址；也可用 `PANELIO_MEDIA_PUBLIC_URL` 提供部署默认值。
+STRM 需要在“播放设置 → 播放端口”保存播放公开 HTTPS 地址；留空沿用系统配置或
+`PANELIO_MEDIA_PUBLIC_URL`，但该公开地址也须将STRM播放接口转发到6097。
 在“STRM 管理”选择媒体库、普通播放账号 ID（见用户管理）与 1–30 天有效期，生成后自动存入
 PostgreSQL，无需下载。可勾选“生成前同步刮削”，沿用默认来源顺序或为本次任务单独选择。
 后台先补充未匹配资料，再将 STRM 内容及文件名、来源媒体 ID、授权归属和生成记录入库；

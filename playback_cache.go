@@ -20,23 +20,25 @@ import (
 )
 
 type playbackSettings struct {
-	VFSEnabled          bool  `json:"vfs_enabled"`
-	VFSMaxMB            int64 `json:"vfs_max_mb"`
-	VFSTTLHours         int   `json:"vfs_ttl_hours"`
-	ImageEnabled        bool  `json:"image_enabled"`
-	ImageMaxMB          int64 `json:"image_max_mb"`
-	ImageTTLDays        int   `json:"image_ttl_days"`
-	ProbeEnabled        bool  `json:"probe_enabled"`
-	ProbeOnPlay         bool  `json:"probe_on_play"`
-	ProbeConcurrency    int   `json:"probe_concurrency"`
-	ProbeTimeoutSeconds int   `json:"probe_timeout_seconds"`
+	ListenPort          int    `json:"listen_port"`
+	PublicURL           string `json:"public_url"`
+	VFSEnabled          bool   `json:"vfs_enabled"`
+	VFSMaxMB            int64  `json:"vfs_max_mb"`
+	VFSTTLHours         int    `json:"vfs_ttl_hours"`
+	ImageEnabled        bool   `json:"image_enabled"`
+	ImageMaxMB          int64  `json:"image_max_mb"`
+	ImageTTLDays        int    `json:"image_ttl_days"`
+	ProbeEnabled        bool   `json:"probe_enabled"`
+	ProbeOnPlay         bool   `json:"probe_on_play"`
+	ProbeConcurrency    int    `json:"probe_concurrency"`
+	ProbeTimeoutSeconds int    `json:"probe_timeout_seconds"`
 }
 
 func defaultPlaybackSettings() playbackSettings {
 	return playbackSettings{VFSMaxMB: 1024, VFSTTLHours: 24, ImageEnabled: true, ImageMaxMB: 256, ImageTTLDays: 30, ProbeOnPlay: true, ProbeConcurrency: 1, ProbeTimeoutSeconds: 30}
 }
 func validPlaybackSettings(c playbackSettings) bool {
-	return c.VFSMaxMB >= 64 && c.VFSMaxMB <= 1048576 && c.VFSTTLHours >= 1 && c.VFSTTLHours <= 8760 && c.ImageMaxMB >= 16 && c.ImageMaxMB <= 10240 && c.ImageTTLDays >= 1 && c.ImageTTLDays <= 365 && c.ProbeConcurrency >= 1 && c.ProbeConcurrency <= 4 && c.ProbeTimeoutSeconds >= 5 && c.ProbeTimeoutSeconds <= 60
+	return (c.ListenPort == 0 || (c.ListenPort >= 1024 && c.ListenPort <= 65535)) && validPlaybackPublicURL(c.PublicURL) && c.VFSMaxMB >= 64 && c.VFSMaxMB <= 1048576 && c.VFSTTLHours >= 1 && c.VFSTTLHours <= 8760 && c.ImageMaxMB >= 16 && c.ImageMaxMB <= 10240 && c.ImageTTLDays >= 1 && c.ImageTTLDays <= 365 && c.ProbeConcurrency >= 1 && c.ProbeConcurrency <= 4 && c.ProbeTimeoutSeconds >= 5 && c.ProbeTimeoutSeconds <= 60
 }
 func (api *mediaAPI) playbackConfig(ctx context.Context) (playbackSettings, int64, error) {
 	c := defaultPlaybackSettings()
@@ -242,7 +244,7 @@ func (api *mediaAPI) cacheStatus(w http.ResponseWriter, r *http.Request, user me
 	if catalogError(w, err) {
 		return
 	}
-	writeJSON(w, 200, map[string]any{"settings": savedModule{revision, config}, "cache": entries, "probe_jobs": probes, "cache_root": api.cacheRoot, "vfs_chunk_bytes": 8 << 20, "vfs_hits": api.cacheHits.Load(), "vfs_misses": api.cacheMisses.Load()})
+	writeJSON(w, 200, map[string]any{"settings": savedModule{revision, config}, "listener": api.listenerStatus(config), "cache": entries, "probe_jobs": probes, "cache_root": api.cacheRoot, "vfs_chunk_bytes": 8 << 20, "vfs_hits": api.cacheHits.Load(), "vfs_misses": api.cacheMisses.Load()})
 }
 func (api *mediaAPI) clearPlaybackCache(w http.ResponseWriter, r *http.Request, user mediaUser) {
 	kind := r.PathValue("kind")

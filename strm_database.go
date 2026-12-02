@@ -27,7 +27,7 @@ func (api *mediaAPI) finishSTRMGeneration(ctx context.Context, job *catalogJob) 
 	if len(key) != 32 {
 		return &providerError{Code: "strm_encryption_not_configured"}
 	}
-	publicURL := api.publicAddress(ctx)
+	publicURL := api.playbackPublicAddress(ctx)
 	if publicURL == "" {
 		return &providerError{Code: "strm_not_configured"}
 	}
