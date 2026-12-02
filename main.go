@@ -74,7 +74,10 @@ var scrapeActivitySchema string
 //go:embed console_logs_v18.sql
 var consoleLogsSchema string
 
-const mediaSchemaVersion = 18
+//go:embed playback_cache_v19.sql
+var playbackCacheSchema string
+
+const mediaSchemaVersion = 19
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -159,6 +162,13 @@ func run(ctx context.Context, args []string) error {
 		addr = "127.0.0.1:8097"
 	}
 	api := newMediaAPI(db, root, serverID)
+	api.cacheRoot = os.Getenv("PANELIO_MEDIA_CACHE_ROOT")
+	if api.cacheRoot == "" {
+		api.cacheRoot = "/cache"
+	}
+	if err = os.MkdirAll(api.cacheRoot, 0700); err != nil {
+		return errors.New("could not open cache directory")
+	}
 	api.tmdb = newTMDBClient(os.Getenv("PANELIO_MEDIA_TMDB_TOKEN"))
 	api.publicURL, err = parsePublicURL(os.Getenv("PANELIO_MEDIA_PUBLIC_URL"))
 	if err != nil {
@@ -297,7 +307,7 @@ func migrate(ctx context.Context, db *pgxpool.Pool, serverID int64) error {
 	if version < 0 || version > mediaSchemaVersion {
 		return errors.New("unsupported media schema version")
 	}
-	steps := []string{schema, auditSchema, operationsSchema, catalogSchema, integrationsSchema, webhookAuditSchema, storageAccessSchema, configurationSchema, workflowsSchema, workspaceSchema, embySchema, embyWorkflowSchema, metadataProvidersSchema, strmGenerationSchema, classificationSchema, organizedSchema, scrapeActivitySchema, consoleLogsSchema}
+	steps := []string{schema, auditSchema, operationsSchema, catalogSchema, integrationsSchema, webhookAuditSchema, storageAccessSchema, configurationSchema, workflowsSchema, workspaceSchema, embySchema, embyWorkflowSchema, metadataProvidersSchema, strmGenerationSchema, classificationSchema, organizedSchema, scrapeActivitySchema, consoleLogsSchema, playbackCacheSchema}
 	for version < mediaSchemaVersion {
 		if _, err := tx.Exec(ctx, steps[version]); err != nil {
 			return fmt.Errorf("could not apply media migration %d: %w", version+1, err)

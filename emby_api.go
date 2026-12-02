@@ -60,6 +60,7 @@ func (api *mediaAPI) registerEmbyRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("GET "+prefix+"/Items/{itemID}", api.protect(false, api.embyItemGet))
 		mux.HandleFunc("GET "+prefix+"/Items/{itemID}/PlaybackInfo", api.protect(false, api.embyPlaybackInfo))
 		mux.HandleFunc("POST "+prefix+"/Items/{itemID}/PlaybackInfo", api.protect(false, api.embyPlaybackInfo))
+		mux.HandleFunc("GET "+prefix+"/Items/{itemID}/Images/Primary", api.protect(false, api.embyImage))
 		mux.HandleFunc("GET "+prefix+"/Items/{itemID}/Download", api.protect(false, api.embyDownload))
 		mux.HandleFunc("GET "+prefix+"/Videos/{itemID}/stream", api.protect(false, api.embyStream))
 		mux.HandleFunc("GET "+prefix+"/Sessions", api.protect(false, api.embySessions))
@@ -277,6 +278,10 @@ func embyItemDTO(item embyItemRecord, serverID int64, userData map[string]any) m
 		container = strings.TrimPrefix(strings.ToLower(path.Ext(item.path)), ".")
 	}
 	result := map[string]any{"Name": name, "OriginalTitle": item.title, "ServerId": embyUUID(serverID), "Id": strconv.FormatInt(item.id, 10), "Type": typ, "MediaType": "Video", "IsFolder": false, "Path": "/Videos/" + strconv.FormatInt(item.id, 10) + "/stream", "Size": item.size, "Container": container, "RunTimeTicks": item.duration * 10000, "DateCreated": item.modified, "MediaStreams": []any{}, "UserData": userData}
+	var mediaStreams []any
+	if json.Unmarshal(item.streams, &mediaStreams) == nil {
+		result["MediaStreams"] = mediaStreams
+	}
 	if item.libraryID > 0 {
 		result["ParentId"] = libraryCollectionID(item.libraryID)
 	}
@@ -528,6 +533,7 @@ func (api *mediaAPI) embyPlaybackInfo(w http.ResponseWriter, r *http.Request, us
 	if catalogError(w, err) {
 		return
 	}
+	api.autoProbe(r.Context(), id)
 	playSession := randomID()
 	token, _ := requestToken(r)
 	tokenHash := sha256.Sum256([]byte(token))
@@ -542,7 +548,11 @@ func (api *mediaAPI) embyPlaybackInfo(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	streamURL := fmt.Sprintf("/Videos/%d/stream?static=true&mediaSourceId=%d", id, id)
-	source := map[string]any{"Protocol": "Http", "Id": strconv.FormatInt(id, 10), "Path": streamURL, "Type": "Default", "Container": strings.TrimPrefix(strings.ToLower(path.Ext(item.path)), "."), "Size": item.size, "Name": item.title, "IsRemote": item.storage == "google_drive", "SupportsDirectPlay": true, "SupportsDirectStream": true, "SupportsTranscoding": false, "RequiresOpening": false, "RequiresClosing": false, "ReadAtNativeFramerate": true, "MediaStreams": []any{}}
+	source := map[string]any{"Protocol": "Http", "Id": strconv.FormatInt(id, 10), "Path": streamURL, "Type": "Default", "Container": strings.TrimPrefix(strings.ToLower(path.Ext(item.path)), "."), "Size": item.size, "Name": item.title, "IsRemote": item.storage == "google_drive", "SupportsDirectPlay": true, "SupportsDirectStream": true, "SupportsTranscoding": false, "RequiresOpening": false, "RequiresClosing": false, "ReadAtNativeFramerate": true, "MediaStreams": []any{}, "RunTimeTicks": item.duration * 10000}
+	var mediaStreams []any
+	if json.Unmarshal(item.streams, &mediaStreams) == nil {
+		source["MediaStreams"] = mediaStreams
+	}
 	writeJSON(w, 200, map[string]any{"MediaSources": []any{source}, "PlaySessionId": playSession, "ErrorCode": "Success", "DirectPlay": true, "DirectStream": true, "Transcoding": false, "Item": embyItemDTO(item, api.serverID, map[string]any{"PlaybackPositionTicks": 0, "Played": false, "PlayCount": 0})})
 }
 func (api *mediaAPI) embyAllowDownload(ctx context.Context, userID int64) bool {
@@ -755,4 +765,21 @@ func (api *mediaAPI) embyCapabilities(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	w.WriteHeader(204)
+}
+
+func (api *mediaAPI) embyImage(w http.ResponseWriter, r *http.Request, user mediaUser) {
+	id, err := embyItemID(r)
+	if err != nil {
+		writeError(w, 404, "item_not_found")
+		return
+	}
+	item, err := api.loadEmbyItem(r.Context(), user, id)
+	if catalogError(w, err) {
+		return
+	}
+	if item.poster == "" {
+		writeError(w, 404, "image_unavailable")
+		return
+	}
+	api.serveTMDBImage(w, r, "w500", item.poster)
 }

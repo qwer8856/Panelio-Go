@@ -1,6 +1,6 @@
 services:
   migrate:
-    image: gongjuren8856/panelio-go:1.0.2
+    image: gongjuren8856/panelio-go:1.0.3
     platform: linux/amd64
     restart: "no"
     command: ["migrate"]
@@ -15,7 +15,7 @@ services:
       - backend
 
   panelio:
-    image: gongjuren8856/panelio-go:1.0.2
+    image: gongjuren8856/panelio-go:1.0.3
     platform: linux/amd64
     restart: unless-stopped
     env_file:
@@ -27,6 +27,7 @@ services:
       - ./panelio/downloads:/downloads:ro
       - ./panelio/organized:/organized:ro
       - ./panelio/transfer:/transfer
+      - ./panelio/cache:/cache
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +45,7 @@ func (api *mediaAPI) registerCatalogRoutes(mux *http.ServeMux) {
 		{"POST /api/v1/admin/sources", api.createSource}, {"PATCH /api/v1/admin/sources/{id}", api.configureSource},
 		{"GET /api/v1/admin/catalog/items", api.catalogItems},
 		{"GET /api/v1/admin/catalog/folders", api.catalogFolders},
+		{"GET /api/v1/admin/catalog/browser", api.catalogBrowser},
 		{"GET /api/v1/admin/catalog/summary", api.catalogSummary},
 		{"GET /api/v1/admin/catalog/jobs", api.listCatalogJobs}, {"POST /api/v1/admin/catalog/jobs", api.createCatalogJob},
 		{"GET /api/v1/admin/catalog/jobs/{id}", api.catalogJobDetail},
@@ -289,7 +294,7 @@ func (api *mediaAPI) catalogItems(w http.ResponseWriter, r *http.Request, user m
 	}
 	query, state := r.URL.Query().Get("q"), r.URL.Query().Get("state")
 	mediaType, sortName := r.URL.Query().Get("media_type"), r.URL.Query().Get("sort")
-	order := map[string]string{"": "i.id", "updated": "i.modified_at DESC,i.id DESC", "added": "i.id DESC", "title": "coalesce(c.title,i.title),i.id"}[sortName]
+	order := map[string]string{"": "i.id", "updated": "i.modified_at DESC,i.id DESC", "added": "i.id DESC", "title": "coalesce(c.title,i.title),i.id", "episode": "coalesce(m.season,substring(i.title from '(?i)s([0-9]{1,3})e')::integer,0),coalesce(m.episode,substring(i.title from '(?i)s[0-9]{1,3}e([0-9]{1,4})')::integer,0),i.title,i.id"}[sortName]
 	if order == "" || !map[string]bool{"": true, "movie": true, "tv": true}[mediaType] {
 		writeError(w, 400, "invalid_catalog_filter")
 		return
@@ -307,6 +312,15 @@ func (api *mediaAPI) catalogItems(w http.ResponseWriter, r *http.Request, user m
 	}
 	ctx, cancel := databaseContext(r.Context())
 	defer cancel()
+	season := -1
+	if text := r.URL.Query().Get("season"); text != "" {
+		var e error
+		season, e = strconv.Atoi(text)
+		if e != nil || season < 0 || season > 999 {
+			writeError(w, 400, "invalid_catalog_filter")
+			return
+		}
+	}
 	rows, err := api.db.Query(ctx, `SELECT i.id,i.title,i.size_bytes,i.modified_at,i.storage_kind,i.remote_file_id,i.remote_path,i.duration_ms,i.metadata_state,i.metadata_revision,i.metadata_locked,
         m.media_type,CASE WHEN m.provider='tmdb' THEN m.tmdb_id END AS tmdb_id,m.provider AS metadata_provider,m.tmdb_id AS provider_id,m.season,m.episode,c.title AS matched_title,c.data->>'poster_path' AS poster_path,count(*) OVER() AS total_count,
         (SELECT coalesce(jsonb_agg(jsonb_build_object('library_id',ls.library_id,'source_id',ls.id,'source_name',ls.name,'path',le.source_path,'directory',le.directory_path) ORDER BY ls.id),'[]')
@@ -322,12 +336,18 @@ func (api *mediaAPI) catalogItems(w http.ResponseWriter, r *http.Request, user m
         AND ($7=0 OR EXISTS(SELECT 1 FROM panelio_media.source_entries fe JOIN panelio_media.sources fs ON fs.server_id=fe.server_id AND fs.id=fe.source_id
             JOIN panelio_media.libraries fl ON fl.server_id=fs.server_id AND fl.id=fs.library_id
             WHERE fe.server_id=i.server_id AND fe.item_id=i.id AND fe.source_id=$7 AND fs.enabled AND fl.enabled AND ($4=0 OR fs.library_id=$4) AND (NOT $8 OR fe.directory_path=$9)))
-        ORDER BY `+order+` LIMIT $5 OFFSET $6`, api.serverID, query, state, libraryID, limit, offset, sourceID, hasDirectory, directory, mediaType)
+        AND ($11::integer<0 OR coalesce(m.season,substring(i.title from '(?i)s([0-9]{1,3})e')::integer)=$11)
+        ORDER BY `+order+` LIMIT $5 OFFSET $6`, api.serverID, query, state, libraryID, limit, offset, sourceID, hasDirectory, directory, mediaType, season)
 	if catalogError(w, err) {
 		return
 	}
 	items, err := pgx.CollectRows(rows, pgx.RowToMap)
 	if !catalogError(w, err) {
+		for _, item := range items {
+			guess := guessMedia(item["title"].(string))
+			item["guessed_season"] = guess.Season
+			item["guessed_episode"] = guess.Episode
+		}
 		var total any = int64(0)
 		if len(items) > 0 {
 			total = items[0]["total_count"]
@@ -337,17 +357,22 @@ func (api *mediaAPI) catalogItems(w http.ResponseWriter, r *http.Request, user m
 }
 
 type catalogPayload struct {
-	Concurrency int          `json:"concurrency,omitempty"`
-	STRM        *strmOptions `json:"strm_export,omitempty"`
-	Providers   []string     `json:"providers,omitempty"`
-	SourceID    int64        `json:"source_id,omitempty"`
-	LibraryID   int64        `json:"library_id,omitempty"`
-	ItemID      int64        `json:"item_id,omitempty"`
-	TMDBID      int64        `json:"tmdb_id,omitempty"`
-	MediaType   string       `json:"media_type,omitempty"`
-	Season      *int         `json:"season,omitempty"`
-	Episode     *int         `json:"episode,omitempty"`
-	Revision    int64        `json:"revision,omitempty"`
+	Targeted     bool         `json:"targeted,omitempty"`
+	TargetItemID int64        `json:"target_item_id,omitempty"`
+	Directory    *string      `json:"directory,omitempty"`
+	ScopeName    string       `json:"scope_name,omitempty"`
+	Refresh      bool         `json:"refresh,omitempty"`
+	Concurrency  int          `json:"concurrency,omitempty"`
+	STRM         *strmOptions `json:"strm_export,omitempty"`
+	Providers    []string     `json:"providers,omitempty"`
+	SourceID     int64        `json:"source_id,omitempty"`
+	LibraryID    int64        `json:"library_id,omitempty"`
+	ItemID       int64        `json:"item_id,omitempty"`
+	TMDBID       int64        `json:"tmdb_id,omitempty"`
+	MediaType    string       `json:"media_type,omitempty"`
+	Season       *int         `json:"season,omitempty"`
+	Episode      *int         `json:"episode,omitempty"`
+	Revision     int64        `json:"revision,omitempty"`
 }
 
 func enqueueCatalogJob(ctx context.Context, tx pgx.Tx, serverID, actorID int64, kind, scope string, payload catalogPayload) (int64, error) {
@@ -367,6 +392,9 @@ func enqueueCatalogJob(ctx context.Context, tx pgx.Tx, serverID, actorID int64, 
 }
 func (api *mediaAPI) createCatalogJob(w http.ResponseWriter, r *http.Request, user mediaUser) {
 	var input struct {
+		ItemID      int64    `json:"item_id"`
+		Directory   *string  `json:"directory"`
+		Refresh     bool     `json:"refresh"`
 		Concurrency *int     `json:"concurrency"`
 		Providers   []string `json:"providers"`
 		Kind        string   `json:"kind"`
@@ -377,6 +405,10 @@ func (api *mediaAPI) createCatalogJob(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	if (input.Kind != "scan_full" && input.Kind != "scan_incremental" && input.Kind != "scrape") || input.SourceID < 0 || input.LibraryID < 0 {
+		writeError(w, 400, "invalid_catalog_job")
+		return
+	}
+	if input.ItemID < 0 || (input.Directory != nil && (!validVirtualDirectory(*input.Directory) || input.SourceID == 0)) || (input.Kind != "scrape" && (input.ItemID > 0 || input.Directory != nil || input.Refresh)) {
 		writeError(w, 400, "invalid_catalog_job")
 		return
 	}
@@ -413,15 +445,35 @@ func (api *mediaAPI) createCatalogJob(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	defer tx.Rollback(ctx)
-	payload := catalogPayload{SourceID: input.SourceID, LibraryID: input.LibraryID, Providers: input.Providers}
+	payload := catalogPayload{SourceID: input.SourceID, LibraryID: input.LibraryID, Providers: input.Providers, TargetItemID: input.ItemID, Directory: input.Directory, Refresh: input.Refresh}
 	if input.Concurrency != nil {
 		payload.Concurrency = *input.Concurrency
 	}
 	var scope string
 	var checkID int64
+	var targetIDs []int64
 	if input.Kind == "scrape" {
 		scope = "library:" + strconv.FormatInt(input.LibraryID, 10)
 		err = tx.QueryRow(ctx, `SELECT id FROM panelio_media.libraries WHERE server_id=$1 AND id=$2 AND enabled FOR SHARE`, api.serverID, input.LibraryID).Scan(&checkID)
+		if err == nil && input.SourceID > 0 {
+			err = tx.QueryRow(ctx, `SELECT id FROM panelio_media.sources WHERE server_id=$1 AND library_id=$2 AND id=$3 AND enabled FOR SHARE`, api.serverID, input.LibraryID, input.SourceID).Scan(&checkID)
+		}
+		if err == nil && (input.ItemID > 0 || input.Directory != nil || input.SourceID > 0) {
+			targetIDs, payload.ScopeName, err = api.targetCatalogItemIDs(ctx, tx, input.LibraryID, input.SourceID, input.Directory, input.ItemID)
+			payload.Targeted = true
+			sort.Slice(targetIDs, func(i, j int) bool { return targetIDs[i] < targetIDs[j] })
+			hash := sha256.Sum256([]byte(fmt.Sprint(input.LibraryID, ":", input.SourceID, ":", targetIDs)))
+			scope = "selection:" + hex.EncodeToString(hash[:])
+			if payload.ScopeName == "" {
+				payload.ScopeName = "来源目录"
+				if input.Directory != nil {
+					payload.ScopeName = *input.Directory
+					if payload.ScopeName == "" {
+						payload.ScopeName = "来源根目录"
+					}
+				}
+			}
+		}
 	} else {
 		scope = "source:" + strconv.FormatInt(input.SourceID, 10)
 		err = tx.QueryRow(ctx, `SELECT s.id FROM panelio_media.sources s JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id
@@ -440,6 +492,9 @@ func (api *mediaAPI) createCatalogJob(w http.ResponseWriter, r *http.Request, us
 	var id int64
 	if err == nil {
 		id, err = enqueueCatalogJob(ctx, tx, api.serverID, user.ID, input.Kind, scope, payload)
+		if err == nil && payload.Targeted {
+			_, err = tx.Exec(ctx, `INSERT INTO panelio_media.scrape_job_items(server_id,job_id,item_id,filename,status,phase,attempt) SELECT $1,$2,id,CASE WHEN storage_kind='google_drive' THEN remote_path ELSE relative_path END,'queued','queued',0 FROM panelio_media.items WHERE server_id=$1 AND id=ANY($3::bigint[])`, api.serverID, id, targetIDs)
+		}
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -475,7 +530,7 @@ func (api *mediaAPI) listCatalogJobs(w http.ResponseWriter, r *http.Request, use
 		LEFT JOIN panelio_media.sources s ON s.server_id=j.server_id AND s.id=(j.payload->>'source_id')::bigint
 		LEFT JOIN panelio_media.libraries l ON l.server_id=j.server_id AND l.id=coalesce((j.payload->>'library_id')::bigint,s.library_id)
 		WHERE j.server_id=$1 AND ($2='' OR j.kind=$2)
-		AND ($3='' OR strpos(lower(coalesce(s.name,'')||' '||coalesce(s.root_path,'')||' '||coalesce(l.name,'')),lower($3))>0 OR j.id::text=ltrim($3,'#'))
+		AND ($3='' OR strpos(lower(coalesce(s.name,'')||' '||coalesce(s.root_path,'')||' '||coalesce(l.name,'')||' '||coalesce(j.payload->>'scope_name','')),lower($3))>0 OR j.id::text=ltrim($3,'#'))
 		AND ($4::bigint=0 OR s.id=$4 OR EXISTS(SELECT 1 FROM panelio_media.sources f WHERE f.server_id=j.server_id AND f.id=$4 AND f.library_id=l.id))`
 	countRows, err := api.db.Query(ctx, `SELECT j.status,count(*) AS count`+from+` GROUP BY j.status`, api.serverID, kind, q, sourceID)
 	if catalogError(w, err) {

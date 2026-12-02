@@ -251,9 +251,16 @@ func (api *mediaAPI) streamDriveItem(w http.ResponseWriter, r *http.Request, use
 		}
 		defer stop()
 	}
+	config, _, configErr := api.playbackConfig(ctx)
+	if configErr != nil {
+		writeError(w, 503, "playback_config_unavailable")
+		return
+	}
+	api.autoProbe(r.Context(), itemID)
+	chunkEndFor := func(offset int64) int64 { return min(end, (offset/(8<<20)+1)*(8<<20)-1) }
 	var firstBody io.ReadCloser
 	if r.Method == http.MethodGet && length > 0 {
-		firstBody, err = runtime.drive.downloadRange(ctx, remoteID, start, min(end, start+(8<<20)-1), size)
+		firstBody, err = api.driveRange(ctx, runtime.drive, remote, start, chunkEndFor(start), config)
 		if err != nil {
 			writeError(w, 502, "google_drive_stream_unavailable")
 			return
@@ -275,11 +282,11 @@ func (api *mediaAPI) streamDriveItem(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 	for offset := start; offset <= end; {
-		chunkEnd := min(end, offset+(8<<20)-1)
+		chunkEnd := chunkEndFor(offset)
 		body := firstBody
 		var readErr error
 		if offset != start {
-			body, readErr = runtime.drive.downloadRange(ctx, remoteID, offset, chunkEnd, size)
+			body, readErr = api.driveRange(ctx, runtime.drive, remote, offset, chunkEnd, config)
 		}
 		if readErr != nil {
 			if requestObservation(r) != nil {

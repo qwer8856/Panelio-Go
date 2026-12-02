@@ -371,14 +371,10 @@ func (api *mediaAPI) runScrapeJob(ctx context.Context, job *catalogJob) error {
 	if !validScrapeConcurrency(concurrency) {
 		return &providerError{Code: "invalid_scrape_concurrency"}
 	}
-	// Count a snapshot of remaining eligible files; completed items are not reprocessed on resume.
+	// Targeted jobs use a durable file snapshot, so grouping changes during scraping cannot expand the job.
 	var remaining int
-	err := api.db.QueryRow(ctx, `SELECT count(*) FROM panelio_media.items i WHERE i.server_id=$1 AND i.available AND i.id>$3
-		AND (($4>0 AND i.id=$4) OR ($4=0 AND NOT i.metadata_locked AND i.metadata_state<>'matched'
-		AND EXISTS(SELECT 1 FROM panelio_media.source_entries e JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
-		JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id
-		WHERE e.server_id=i.server_id AND e.item_id=i.id AND l.id=$2 AND s.enabled AND l.enabled)))`,
-		api.serverID, job.Payload.LibraryID, job.Cursor, job.Payload.ItemID).Scan(&remaining)
+	err := api.db.QueryRow(ctx, "SELECT count(*) FROM panelio_media.items i WHERE "+catalogScrapeEligibility,
+		api.serverID, job.Payload.LibraryID, job.Cursor, job.Payload.ItemID, job.Payload.Targeted, job.ID, job.Payload.Refresh, job.Payload.SourceID).Scan(&remaining)
 	if err != nil {
 		return err
 	}
@@ -397,15 +393,10 @@ func (api *mediaAPI) runScrapeJob(ctx context.Context, job *catalogJob) error {
 	}
 	for {
 		rows, err := api.db.Query(ctx, `SELECT i.id,CASE WHEN i.storage_kind='google_drive' THEN i.remote_path ELSE i.relative_path END,i.metadata_revision,coalesce((
-   SELECT l.media_type FROM panelio_media.source_entries e JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
-   JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id
-   WHERE e.server_id=i.server_id AND e.item_id=i.id AND l.id=$2 AND s.enabled AND l.enabled LIMIT 1),'mixed')
-   FROM panelio_media.items i WHERE i.server_id=$1 AND i.available AND i.id>$3
-   AND (($4>0 AND i.id=$4) OR ($4=0 AND NOT i.metadata_locked AND i.metadata_state<>'matched'
-   AND EXISTS(SELECT 1 FROM panelio_media.source_entries e JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
-   JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id
-   WHERE e.server_id=i.server_id AND e.item_id=i.id AND l.id=$2 AND s.enabled AND l.enabled)))
-   ORDER BY i.id LIMIT $5`, api.serverID, job.Payload.LibraryID, job.Cursor, job.Payload.ItemID, concurrency)
+        SELECT l.media_type FROM panelio_media.source_entries e JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
+        JOIN panelio_media.libraries l ON l.server_id=s.server_id AND l.id=s.library_id
+        WHERE e.server_id=i.server_id AND e.item_id=i.id AND ($2::bigint=0 OR l.id=$2) AND s.enabled AND l.enabled LIMIT 1),'mixed')
+        FROM panelio_media.items i WHERE `+catalogScrapeEligibility+" ORDER BY i.id LIMIT $9", api.serverID, job.Payload.LibraryID, job.Cursor, job.Payload.ItemID, job.Payload.Targeted, job.ID, job.Payload.Refresh, job.Payload.SourceID, concurrency)
 		if err != nil {
 			return err
 		}

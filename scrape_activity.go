@@ -26,8 +26,8 @@ func (api *mediaAPI) scrapeLogPath(ctx context.Context, job *catalogJob, item *s
 	err := api.db.QueryRow(ctx, `SELECT i.storage_kind,i.relative_path,coalesce(s.name,''),coalesce(s.root_path,''),coalesce(s.source_path,i.remote_path)
 		FROM panelio_media.items i LEFT JOIN LATERAL(SELECT s.name,s.root_path,e.source_path FROM panelio_media.source_entries e
 		JOIN panelio_media.sources s ON s.server_id=e.server_id AND s.id=e.source_id
-		WHERE e.server_id=i.server_id AND e.item_id=i.id AND ($3::bigint=0 OR s.library_id=$3) ORDER BY s.id LIMIT 1) s ON true
-		WHERE i.server_id=$1 AND i.id=$2`, api.serverID, item.id, job.Payload.LibraryID).Scan(&kind, &relative, &name, &root, &sourcePath)
+		WHERE e.server_id=i.server_id AND e.item_id=i.id AND ($3::bigint=0 OR s.library_id=$3) AND ($4::bigint=0 OR s.id=$4) ORDER BY s.id LIMIT 1) s ON true
+		WHERE i.server_id=$1 AND i.id=$2`, api.serverID, item.id, job.Payload.LibraryID, job.Payload.SourceID).Scan(&kind, &relative, &name, &root, &sourcePath)
 	if err != nil {
 		return "", err
 	}

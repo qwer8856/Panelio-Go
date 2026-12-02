@@ -68,8 +68,8 @@ function renderNodesFeature(force=false){
     if(nodeSetting==='network'){content.append(element('p','nodes-feature-caption','Google Drive 下载域名按 DNS 候选检测 TLS 连通性，结果保存在当前服务。'),element('div','nodes-inline-info','连接始终校验原域名证书；检测结果是 TLS 连接时延，尚未提供吞吐测速与手动 IP 池。'));renderGoogleNetworkForm();return;}
     if(nodeSetting==='policy'){renderNodesPolicyForm();return;}
     if(nodeSetting==='storage'){const copy=element('div','nodes-feature-copy');copy.append(element('h3','','文件挂载与传输'),element('p','','本机媒体服务从部署时挂载的媒体目录读取文件，云盘连接在“云盘管理”维护。MP 整理目录上传与下载任务在传输服务中管理。'));const actions=element('div','nodes-feature-links');for(const [title,url]of [['云盘管理','#access'],['存储任务','#storage'],['文件运维','#files']]){const link=element('a','button',title);link.href=url;actions.append(link);}copy.append(actions);content.append(copy);return;}
-    const configurations={vfs:['视频文件缓存','当前版本按鉴权请求读取原文件，尚未接入 VFS 文件缓存、智能启播与缓存清理。','播放中的缓存占用','未启用'],image:['图片磁盘缓存','海报路径保存在元数据库，页面从 TMDB 图片服务读取。当前尚未提供节点图片磁盘缓存配置。','图片磁盘缓存','未接入'],metadata:['FFprobe 元数据探测','当前镜像包含 FFmpeg / FFprobe 工具，尚未接入 YiYi 的播放时异步探测设置。影视标题、剧情与季集资料由媒体刮削任务提供。','播放时自动探测','未接入']}[nodeSetting];
-    const copy=element('div','nodes-feature-copy');copy.append(element('span','nodes-feature-status',configurations[3]),element('h3','',configurations[0]),element('p','',configurations[1]));if(nodeSetting==='metadata'){const link=element('a','button','查看刮削任务');link.href='#scraping';copy.append(link);}content.append(copy);
+    if(['vfs','image','metadata'].includes(nodeSetting)){renderNodesPlaybackForm(nodeSetting);return;}
+
 }
 async function readNodesGoogleStatus(){
     const identity=currentUser,version=nodesWorkbench.version,target=byId('google-network-status');if(!target)return;try{const data=await request('/api/v1/admin/google/network');if(identity!==currentUser||version!==nodesWorkbench.version||!target.isConnected)return;

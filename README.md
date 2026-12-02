@@ -3,7 +3,7 @@
 Go / PostgreSQL / Redis 媒体服务与管理后台。目标仓库：
 [qwer8856/Panelio-Go](https://github.com/qwer8856/Panelio-Go)。
 
-**当前为开发版本，数据库 schema 为 18。** 当前打包版本为 `gongjuren8856/panelio-go:1.0.2`（发布时同步更新 `latest`），
+**当前为开发版本，数据库 schema 为 19。** 当前打包版本为 `gongjuren8856/panelio-go:1.0.3`（发布时同步更新 `latest`），
 首次安装推荐使用下方的 1Panel 镜像编排，无需在服务器编译源码。
 已支持本地多媒体库、全量/增量扫描、TMDB / TVDB / 本地 NFO
 匹配与豆瓣兼容接口、STRM、Google Drive 浏览与分块下载、MP 整理文件经内置服务上传到 Drive、Telegram Bot/Webhook 和持久通知。
@@ -38,8 +38,8 @@ git clone https://github.com/qwer8856/Panelio-Go.git /opt/panel-go
 cd /opt/panel-go
 cp .env.example .env
 chmod 600 .env
-mkdir -p panelio/media panelio/downloads panelio/transfer panelio/organized postgres/data redis/data
-chown 65532:65532 panelio/transfer
+mkdir -p panelio/media panelio/downloads panelio/transfer panelio/organized panelio/cache postgres/data redis/data
+chown 65532:65532 panelio/transfer panelio/cache
 ```
 
 目录用途如下：
@@ -116,7 +116,7 @@ unset panelio_admin_password
 `.env` 必须实际存在于 `/opt/panel-go/.env`；
 1Panel 自己保存编排文件的目录可以是 `/opt/1panel/docker/compose/paneliogo`，
 因为该编排使用绝对路径加载配置和数据。不要把编排 YAML 保存为 `.env`，两者是不同文件。
-该文件直接拉取 `gongjuren8856/panelio-go:1.0.2`，迁移服务和面板共用镜像。
+该文件直接拉取 `gongjuren8856/panelio-go:1.0.3`，迁移服务和面板共用镜像。
 PostgreSQL 与 Redis 使用官方镜像；`migrate` 成功退出后有 3 个长期运行容器。
 
 先通过 SSH 准备配置模板和目录；已有 `.env` 时保留原文件和加密密钥：
@@ -129,8 +129,8 @@ if [ ! -f .env ]; then
 fi
 chmod 600 /opt/panel-go/.env
 mkdir -p /opt/panel-go/panelio/media /opt/panel-go/panelio/downloads /opt/panel-go/panelio/organized
-mkdir -p /opt/panel-go/panelio/transfer /opt/panel-go/postgres/data /opt/panel-go/redis/data
-chown 65532:65532 /opt/panel-go/panelio/transfer
+mkdir -p /opt/panel-go/panelio/transfer /opt/panel-go/panelio/cache /opt/panel-go/postgres/data /opt/panel-go/redis/data
+chown 65532:65532 /opt/panel-go/panelio/transfer /opt/panel-go/panelio/cache
 chown 70:70 /opt/panel-go/postgres/data
 chown 999:1000 /opt/panel-go/redis/data
 ```
@@ -160,15 +160,24 @@ chown 999:1000 /opt/panel-go/redis/data
 负责文件读取、扫库刮削和 Emby 登录/媒体列表/播放接口；不会额外创建一个容器。用户通过可达的
 节点线路或手动反代入口连接此服务。节点名称可以编辑，监听地址与内置线路标识由部署环境决定。
 节点管理支持角色筛选、搜索、卡片/表格视图、详情、手动地址编辑、健康检测和反代配置。
+新增反代地址时，名称自定、用途选择“接入入口”，域名填写 `media.example.com`，协议 HTTPS，
+端口和路径通常留空。先将域名指向实际反代服务器，并在 1Panel 创建 HTTPS 反代站点。
+保存入口后点击“反代配置”，把生成的 `X-Panelio-Entry-Token` 等配置放到该站点转发的 location 中。
+该令牌由面板生成，只保存在反代配置中；用户使用普通账号登录，不需要填写此令牌。
+同机 OpenResty 使用 host 网络时，上游可为 `http://127.0.0.1:8097/`；使用容器桥接网络时，
+先将 OpenResty 加入 `panelio-go-web`，上游使用 `http://panelio-go:8097/`。
+远端反代须使用它可达的面板上游地址，不能填写远端机器自己的 `127.0.0.1`。
+保存并重载反代后检测入口 `/health`，Emby 客户端填写该入口的 HTTPS 地址和面板创建的普通账号。
+仅保存地址记录不会创建网站、证书、DNS 或反代服务；“播放出口”目前尚未接入。
 播放设置采用左侧功能分类、右侧配置与状态，手机端分“功能/配置”两步；CDN 连通性检测和访问并发
-规则沿用实际接口，规则可在本页保存。VFS/图片缓存、播放时异步元数据探测、远程节点部署和 302
-拓扑尚未接入，相关页面显示当前状态。Google 检测指标是 TLS 连接时延，不表示下载吞吐速度。
+规则沿用实际接口，规则可在本页保存。VFS 文件缓存、图片缓存和播放时后台 FFprobe 探测已接入；
+远程节点部署和 302 拓扑尚未接入。Google 检测指标是 TLS 连接时延，不表示下载吞吐速度。
 
 每次新打包递增版本，顺序为 `1.0.1 → … → 1.0.10 → 1.1.1 → … → 1.10.10 → 2.0.1`，之后依此类推。
 `VERSION` 记录当前打包版本，数字版本只对应一次打包，后续新包不覆盖旧标签；上传失败时可以重试推送同一包。
 构建镜像时使用 `--build-arg APP_VERSION=<VERSION 中的版本>`，并同步更新部署编排及 `latest`。
 
-Compose 默认固定 `gongjuren8856/panelio-go:1.0.2`。使用滚动版本时，将文件中两处应用镜像
+Compose 默认固定 `gongjuren8856/panelio-go:1.0.3`。使用滚动版本时，将文件中两处应用镜像
 一起改为 `gongjuren8856/panelio-go:latest`。正式更新前备份 PostgreSQL、`.env` 和媒体文件：
 
 ```bash
@@ -180,7 +189,7 @@ docker compose up -d --force-recreate panelio
 ```
 
 升级不需要清空数据库或删除数据卷。回退涉及结构升级时，须同时恢复对应版本的数据库与配置备份。
-当前控制台日志版本使用 schema 18。迁移成功后再启动新面板；1Panel 更新时需同时使用新镜像执行
+当前控制台日志版本使用 schema 19。迁移成功后再启动新面板；1Panel 更新时需同时使用新镜像执行
 `migrate`，仅替换面板容器不会升级数据库。迁移沿用原有数据，不需要删除 PostgreSQL 目录。
 
 HTTP/HTTPS 与 SOCKS5 代理示例位于 `.env.example`，通过 Compose 的 `env_file` 注入。
@@ -259,7 +268,7 @@ TMDB 默认使用官方 API `https://api.themoviedb.org/3`。部署者在 `.env`
 配置 v3 API Key 或 v4 API Read Access Token，再重新创建容器；用户选择“使用部署默认密钥”即可，无需重复填写。
 也可在页面选择自定义密钥，加密保存在数据库。切回部署默认值后不会把环境密钥复制进数据库，显式停用仍保持停用。
 在“刮削任务”选择媒体库创建任务。影视与季集资料存 PostgreSQL；海报路径保存在数据库，
-页面从 TMDB 图片服务读取海报，图片正文尚未缓存。自动匹配要求唯一的名称/年份结果，
+页面通过面板读取 TMDB 海报，图片缓存开关、容量和过期时间在节点播放设置维护。自动匹配要求唯一的名称/年份结果，
 歧义保留待确认，可在文件卡片指定 TMDB ID。人工匹配有版本检查并锁定，自动刮削不覆盖。
 搜索缓存一天，作品/单集资料缓存 30 天；请求节流，遇到限流遵守 Retry-After 和共享冷却。
 任务可暂停、继续、取消或失败后重试；刮削按已提交媒体项保存进度，扫描重新执行完整事务。
@@ -413,6 +422,13 @@ STRM 使用稳定媒体 ID，生成后补充刮削资料不要求重建播放入
 云盘目录读取与 TMDB 刮削相互独立，TMDB 连接失败不会直接导致目录扫描失败。
 
 媒体管理按媒体库导航、内容/来源页签、封面/列表视图、搜索/类型/排序和详情弹窗组织；
+默认遵循已扫描来源的真实文件夹层级：云盘账号 / 本地磁盘 → 媒体库来源目录 → 一级目录 → 二级目录 → 作品与季集文件。
+同一 TMDB ID 位于不同目录时保留各自文件夹，不跨路径合并。文件夹只有一种已匹配身份时使用其海报和简介；
+多作品的分类目录保留目录外观。未刮削目录也可浏览，资料需通过 TMDB / NFO 刮削补充。
+左栏标出云盘、媒体库和来源，主区提供完整面包屑；媒体库任务菜单用于全库扫描/刮削/STRM，
+“刮削当前目录”“刮削此文件夹”包含下级目录，“刮削此文件”仅处理一个文件，弹窗显示实际所属库与路径。
+目录与单文件任务提交时固定文件集合，后续新文件入库不会扩张已有任务；仍保留并发1–20及人工锁定保护。
+这里只浏览已扫描的媒体索引；查看未扫描文件或原盘全部文件请使用云盘管理中的浏览入口。
 媒体整理按规则栏、作品分组和版本详情组织，支持媒体库范围、版本推荐和已收录范围内的缺集检查。
 整理仍为只读预览，处理队列与真实删除尚未接入，不会因选择推荐版本而删除存储文件。
 
@@ -432,6 +448,25 @@ STRM 使用稳定媒体 ID，生成后补充刮削资料不要求重建播放入
 求片订阅、用户种子、网盘 302 与策略模板目前只有布局和能力说明，未接入的操作明确停用；
 不会生成示例运营数据。分享解析历史仅保留本次登录会话，不代表文件已下载成功。
 网页用户门户尚未开放，Emby 客户端的登录、媒体库浏览和播放可使用已有节点接入。
+
+## 文件缓存、图片缓存与技术探测
+
+在“节点与分流 → 播放设置”分别维护 VFS、图片和元数据探测。缓存根目录由启动变量
+`PANELIO_MEDIA_CACHE_ROOT=/cache` 指定，Compose 映射到 `/opt/panel-go/panelio/cache`，应用用户65532需可写。
+升级到本版本必须运行数据库迁移至schema19，并增加此挂载；已有媒体、PG及传输目录保持原位置。
+
+VFS 默认关闭；启用后云盘视频按8 MiB对齐分块缓存，支持重复和交叠Range请求，文件大小、修改时间或MD5变化后使用新缓存。
+默认容量1024 MiB、有效期24小时；支持64–1048576 MiB、1–8760小时。文件鉴权、线路与并发规则仍先于缓存读取。
+同块请求在进程内合并，写入临时文件后原子发布；服务间使用数据库锁串行执行容量清理。缓存写入失败时继续返回已读取的原始数据。
+
+图片缓存默认启用，默认256 MiB、30天；支持16–10240 MiB、1–365天。面板和Emby图片接口使用固定TMDB图片域名，
+不会接受任意外部图片网址。缓存有服务器隔离、每分钟过期/容量清理、占用统计和手动清理；清理不删除源文件。
+
+技术探测默认关闭。启用后可设播放时自动提交、并发1–4、超时5–60秒，文件详情也可单独提交或重新探测。
+后台队列持久保存，FFprobe识别时长、分辨率、视频/音频编码、声道、采样率和语言并写回媒体索引与Emby响应。
+文件版本变化或所有权失效时不写回旧结果；失败只保存安全代码，不输出原始FFprobe日志。
+云盘探测经临时本机Range入口读取，OAuth凭据不会传入命令参数，单次最多读取64 MiB；探测失败不阻断原始直接播放。
+探测不是转码服务，不改变源视频；特殊格式或超大索引无法在预算内识别时可显示探测失败。
 
 ## 播放报表
 

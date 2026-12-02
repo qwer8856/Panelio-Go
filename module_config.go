@@ -96,6 +96,11 @@ func (api *mediaAPI) getModuleSettings(w http.ResponseWriter, r *http.Request, u
 		if !catalogError(w, err) {
 			writeJSON(w, 200, savedModule{revision, config})
 		}
+	case "playback":
+		config, revision, err := api.playbackConfig(ctx)
+		if !catalogError(w, err) {
+			writeJSON(w, 200, savedModule{revision, config})
+		}
 	case "upload":
 		config, revision, err := api.organizedConfig(ctx)
 		if !catalogError(w, err) {
@@ -149,6 +154,9 @@ func (api *mediaAPI) saveModuleSettings(w http.ResponseWriter, r *http.Request, 
 		value = &nodePreferences{}
 	case "scraping":
 		value = &scrapingSettings{Concurrency: 1}
+	case "playback":
+		config := defaultPlaybackSettings()
+		value = &config
 	case "upload":
 		value = &organizedSettings{}
 	default:
@@ -162,6 +170,20 @@ func (api *mediaAPI) saveModuleSettings(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	switch config := value.(type) {
+	case *playbackSettings:
+		if !validPlaybackSettings(*config) {
+			writeError(w, 400, "invalid_playback_settings")
+			return
+		}
+		for _, kind := range []string{"vfs", "images"} {
+			if (kind == "vfs" && config.VFSEnabled) || (kind == "images" && config.ImageEnabled) {
+				if err := api.cacheWritable(kind); err != nil {
+					writeError(w, 409, "cache_directory_unavailable")
+					return
+				}
+			}
+		}
+
 	case *systemSettings:
 		public, err := parsePublicURL(config.PublicURL)
 		if err != nil || !validLabel(config.Brand) || config.LogDays < 1 || config.LogDays > 365 {

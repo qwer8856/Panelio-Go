@@ -370,7 +370,7 @@ async function loadPage() {
     byId('content').setAttribute('aria-busy', 'true');
     try {
         let dataURL = null;
-        if (page === 'media') dataURL = '/api/v1/admin/catalog/items?' + new URLSearchParams({limit:pageSize,offset:offsets.media,q:byId('media-search').value,library_id:byId('media-library').value,state:byId('media-state').value,media_type:byId('media-type-filter')?.value||'',sort:byId('media-sort')?.value||'updated',...(catalogFolder.source?{source_id:catalogFolder.source,directory:catalogFolder.directory}:{})});
+        if (page === 'media'&&catalogFolder.source) dataURL = mediaCatalogURL();
         if (page === 'scraping') dataURL = '/api/v1/admin/catalog/jobs?' + scrapeJobQuery();
         if (page === 'strm') dataURL = '/api/v1/admin/strm/exports?limit=' + pageSize + '&offset=' + strmOffset;
         if (page === 'storage') dataURL = '/api/v1/admin/storage/jobs?' + new URLSearchParams({limit:pageSize,offset:storageOffset,kind:byId('storage-kind').value,status:byId('storage-status').value});
@@ -391,7 +391,7 @@ async function loadPage() {
             modulePageURL(surface) ? request(modulePageURL(surface),options) : Promise.resolve(null),
             surface==='nodes'?request('/api/v1/admin/entries',options):Promise.resolve(null),
             page==='settings'&&surface!=='settings'?request('/api/v1/admin/settings/system',options):Promise.resolve(null),
-            page==='media'&&catalogFolder.source?request('/api/v1/admin/catalog/folders?'+new URLSearchParams({source_id:catalogFolder.source,directory:catalogFolder.directory}),options):Promise.resolve(null),
+            page==='media'?request(mediaBrowserURL(),options):Promise.resolve(null),
             ['access','storage'].includes(page)?request('/api/v1/admin/storage/upload',options):Promise.resolve(null),
             page==='reports'?request('/api/v1/admin/reports?'+playbackReportParams(),options):Promise.resolve(null)
         ]);
@@ -414,7 +414,7 @@ async function loadPage() {
         if(page!=='settings'&&!(['telegram','control'].includes(page)&&(moduleDirty||moduleBusy)))renderSummary();
         if (results[2]) catalogData = results[2];
         if(results[11])renderUploadService(results[11]);
-        if (page === 'media') { catalogFolderData=results[10];media = results[1].items;catalogMediaTotal=results[1].total??media.length; renderCatalogMedia(results[3]); }
+        if (page === 'media') { catalogFolderData=results[10];media = results[1]?.items||[];catalogMediaTotal=results[1]?.total??media.length; renderCatalogMedia(results[3]); }
         if (page === 'scraping') { await renderCatalogJobs(results[1],results[3]);if(version!==loadingVersion)return; }
         if (page === 'strm') renderSTRM(results[1],results[3]);
         if (page === 'storage') renderStorageJobs(results[1],results[4],results[5]);

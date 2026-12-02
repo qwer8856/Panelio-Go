@@ -19,7 +19,7 @@ const mediaSection=byId('media-section');mediaSection.className='library-workspa
 const mediaMain=element('div','card library-main');mediaMain.append(...mediaSection.childNodes);const librarySidebar=element('aside','library-sidebar');
 librarySidebar.append(element('h2','','媒体库'),workspaceButton('新建媒体库','plus',()=>openLibraryForm(null),'button small'));const libraryNavigation=element('div');libraryNavigation.id='workspace-library-nav';librarySidebar.append(libraryNavigation);mediaSection.append(librarySidebar,mediaMain);
 const folderNavigation=element('div','catalog-folder-navigation');folderNavigation.id='catalog-folder-navigation';librarySidebar.append(folderNavigation);
-function selectCatalogFolder(source,directory=''){catalogFolder={source:Number(source),directory};offsets.media=0;loadPage();}
+function selectCatalogFolder(source,directory=''){mediaSelectedWork=null;mediaSeason='';mediaFolderOffset=0;byId('media-search').value='';catalogFolder={source:Number(source),directory};offsets.media=0;loadPage();}
 function renderCatalogFolders(){
     folderNavigation.replaceChildren(element('h3','','来源与目录'));
     const label=element('label','','媒体来源'),select=element('select');select.setAttribute('aria-label','媒体来源');select.append(new Option('全部来源与目录','0'));
@@ -28,7 +28,7 @@ function renderCatalogFolders(){
     if(!catalogFolder.source){folderNavigation.append(element('p','muted','选择来源，按原文件夹查看媒体与刮削资料。'));return;}
     const data=catalogFolderData;if(!data)return;folderNavigation.append(element('p','folder-current',data.directory||'根目录'));
     if(data.directory)folderNavigation.append(workspaceButton('根目录','folder',()=>selectCatalogFolder(catalogFolder.source),'button small'),workspaceButton('上级目录','folder',()=>selectCatalogFolder(catalogFolder.source,data.directory.split('/').slice(0,-1).join('/')),'button small'));
-    for(const folder of data.folders){const button=workspaceButton('','folder',()=>selectCatalogFolder(catalogFolder.source,folder.path),'folder-choice');button.append(element('span','',folder.name),element('small','',folder.count+' · 已刮削 '+folder.matched));folderNavigation.append(button);}
+    for(const folder of data.folders.slice(0,12)){const button=workspaceButton('','folder',()=>selectCatalogFolder(catalogFolder.source,folder.path),'folder-choice');button.append(element('span','',folder.name),element('small','',folder.count+' · 已刮削 '+folder.matched));folderNavigation.append(button);}
     folderNavigation.append(element('p','muted','当前目录 '+data.files_here+' 个文件 · 已刮削 '+data.matched_here));
 }
 const sourceDetails=element('details','library-source-details');sourceDetails.append(element('summary','','媒体库配置与存储目录'),byId('library-list'));sourceDetails.open=true;mediaMain.querySelector('.card-header').after(sourceDetails);
@@ -158,8 +158,7 @@ function refreshWorkspaceLayouts(){
     for(const id of ['google_drive-config-dialog','qbittorrent-config-dialog','storage-picker-dialog','local-storage-dialog'])if(page!=='access'&&byId(id).open)byId(id).close();
     if(page==='media'){
         renderCatalogFolders();
-        const nav=byId('workspace-library-nav');nav.replaceChildren();const selected=byId('media-library').value;
-        for(const [id,name,count]of [['','全部媒体',summary?.item_count||0],...catalogData.libraries.map(library=>[String(library.id),library.name,library.item_count])]){const button=workspaceButton('','',()=>{byId('media-library').value=id;byId('media-library').dispatchEvent(new Event('change',{bubbles:true}));},'library-nav-item');button.setAttribute('aria-current',String(selected===id));button.append(icon('disk'),element('span','',name),element('small','',count));nav.append(button);}
+        renderMediaTree();
     }
     if(page==='media'&&typeof renderMediaWorkspace==='function')renderMediaWorkspace();
     if(page==='organization'&&typeof renderOrganizerWorkspace==='function')renderOrganizerWorkspace();

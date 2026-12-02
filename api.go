@@ -20,12 +20,21 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"golang.org/x/sync/singleflight"
 )
 
 //go:embed web/*
 var webFiles embed.FS
 
 type mediaAPI struct {
+	cacheRoot           string
+	cacheMu             sync.Mutex
+	cacheFetch          singleflight.Group
+	cacheHits           atomic.Int64
+	cacheMisses         atomic.Int64
+	imageHTTP           *http.Client
+	probeCommand        string
+	cacheSwept          time.Time
 	db                  *pgxpool.Pool
 	root                *os.Root
 	serverID            int64
@@ -74,6 +83,11 @@ type mediaItem struct {
 
 func (api *mediaAPI) handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/admin/playback/status", api.protect(true, api.cacheStatus))
+	mux.HandleFunc("DELETE /api/v1/admin/playback/cache/{kind}", api.protect(true, api.clearPlaybackCache))
+	mux.HandleFunc("GET /api/v1/images/tmdb/{size}/{name}", api.protect(false, api.tmdbImage))
+	mux.HandleFunc("GET /api/v1/admin/items/{id}/probe", api.protect(true, api.probeStatus))
+	mux.HandleFunc("POST /api/v1/admin/items/{id}/probe", api.protect(true, api.requestProbe))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -312,6 +326,7 @@ func (api *mediaAPI) stream(w http.ResponseWriter, r *http.Request, user mediaUs
 		api.streamDriveItem(w, r, user, id)
 		return
 	}
+	api.autoProbe(r.Context(), id)
 	file, err := api.root.Open(relativePath)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "media_unavailable")

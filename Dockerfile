@@ -3,7 +3,7 @@ FROM golang:1.26-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY *.go schema.sql audit.sql operations.sql catalog_v4.sql integrations_v5.sql integrations_v6.sql integrations_v7.sql configuration_v8.sql workflows_v9.sql workspace_v10.sql emby_v11.sql emby_workflow_v12.sql metadata_v13.sql strm_v14.sql classification_v15.sql organized_v16.sql scrape_activity_v17.sql console_logs_v18.sql ./
+COPY *.go schema.sql audit.sql operations.sql catalog_v4.sql integrations_v5.sql integrations_v6.sql integrations_v7.sql configuration_v8.sql workflows_v9.sql workspace_v10.sql emby_v11.sql emby_workflow_v12.sql metadata_v13.sql strm_v14.sql classification_v15.sql organized_v16.sql scrape_activity_v17.sql console_logs_v18.sql playback_cache_v19.sql ./
 COPY web/ ./web/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/panelio-media .
 
@@ -13,7 +13,7 @@ RUN if ! command -v ffmpeg >/dev/null 2>&1 || [ ! -s /etc/ssl/certs/ca-certifica
         apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg; \
     fi \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /transfer && chown 65532:65532 /transfer
+    && mkdir -p /transfer /cache && chown 65532:65532 /transfer /cache
 ARG APP_VERSION=dev
 ARG VCS_REF=unknown
 LABEL org.opencontainers.image.title="Panelio Go" \

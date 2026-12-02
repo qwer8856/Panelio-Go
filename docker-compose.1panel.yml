@@ -1,10 +1,10 @@
 # 1Panel layout:
-#   image:  gongjuren8856/panelio-go:1.0.2
+#   image:  gongjuren8856/panelio-go:1.0.3
 #   env:    /opt/panel-go/.env
 #   data:   /opt/panel-go/{panelio,postgres,redis}
 services:
   migrate:
-    image: gongjuren8856/panelio-go:1.0.2
+    image: gongjuren8856/panelio-go:1.0.3
     platform: linux/amd64
     restart: "no"
     command: ["migrate"]
@@ -19,7 +19,7 @@ services:
       - backend
 
   panelio:
-    image: gongjuren8856/panelio-go:1.0.2
+    image: gongjuren8856/panelio-go:1.0.3
     platform: linux/amd64
     restart: unless-stopped
     env_file:
@@ -31,6 +31,7 @@ services:
       - /opt/panel-go/panelio/downloads:/downloads:ro
       - /opt/panel-go/panelio/organized:/organized:ro
       - /opt/panel-go/panelio/transfer:/transfer
+      - /opt/panel-go/panelio/cache:/cache
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

@@ -91,6 +91,10 @@ func nextTaskTime(task taskDefinition, now time.Time) (time.Time, error) {
 
 func (api *mediaAPI) runBackgroundServices(ctx context.Context) {
 	workers := []func(context.Context){
+		func(ctx context.Context) { api.repeatBackground(ctx, time.Second, "media probes", api.runMediaProbe) },
+		func(ctx context.Context) {
+			api.repeatBackground(ctx, time.Minute, "playback cache cleanup", api.cleanupPlaybackCaches)
+		},
 		func(ctx context.Context) {
 			api.repeatBackground(ctx, 5*time.Second, "configuration refresh", api.refreshIntegrationConfig)
 		},
@@ -114,6 +118,9 @@ func (api *mediaAPI) runBackgroundServices(ctx context.Context) {
 		func(ctx context.Context) { api.repeatBackground(ctx, time.Second, "task dispatch", api.dispatchTasks) },
 		func(ctx context.Context) { api.repeatBackground(ctx, time.Second, "task execution", api.runOneTask) },
 		func(ctx context.Context) { api.repeatBackground(ctx, time.Second, "task execution", api.runOneTask) },
+	}
+	for i := 0; i < 3; i++ {
+		workers = append(workers, func(ctx context.Context) { api.repeatBackground(ctx, time.Second, "media probes", api.runMediaProbe) })
 	}
 	if api.googleNetwork != nil && api.googleNetwork.enabled {
 		workers = append(workers, func(ctx context.Context) {

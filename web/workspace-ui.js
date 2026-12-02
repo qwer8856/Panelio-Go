@@ -360,7 +360,7 @@ function openEntryEditor(entry){
     const values=entry?entryPayload(entry):{name:'',host:'',port:'',scheme:'https',path:'',purpose:'entry',note:'',enabled:true};
     const name=workspaceField(fields,'name','名称 *',values.name);name.required=true;name.maxLength=128;
     workspaceField(fields,'purpose','用途',values.purpose,'select',[['entry','接入入口（ENTRY）'],['play_egress','播放出口（待接入）']]).querySelector('option[value=play_egress]').disabled=values.purpose!=='play_egress';
-    const host=workspaceField(fields,'host','域名 / IP *',values.host);host.required=true;host.maxLength=512;host.placeholder='例如 media.example.com，可包含路径';
+    const host=workspaceField(fields,'host','域名 / IP *',values.host);host.required=true;host.maxLength=512;host.placeholder='例如 media.example.com，不含 https://';
     workspaceField(fields,'scheme','协议',values.scheme,'select',[['https','HTTPS'],['http','HTTP']]);const port=workspaceField(fields,'port','端口（可选）',values.port,'number');port.min=1;port.max=65535;port.placeholder='使用协议默认端口';
     const path=workspaceField(fields,'path','路径（可选）',values.path);path.maxLength=512;path.placeholder='/media';
     workspaceSwitch(fields,'enabled','启用地址','新请求使用入口令牌识别线路',values.enabled);

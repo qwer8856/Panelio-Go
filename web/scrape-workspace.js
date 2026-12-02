@@ -55,7 +55,7 @@ function scrapeBulkAction(kind){
     });
 }
 function scrapeBadge(status,item=false){const badge=element('span','scrape-badge '+status,(item?scrapeItemStates:catalogStatuses)[status]||status);if(status==='running')badge.prepend(icon('refresh'));return badge;}
-function scrapeDescription(job){return job.root_path||job.library_name||catalogData.libraries.find(l=>l.id===job.payload.library_id)?.name||catalogData.sources.find(s=>s.id===job.payload.source_id)?.root_path||('媒体项 #'+(job.payload.item_id||job.id));}
+function scrapeDescription(job){return job.payload.scope_name||job.root_path||job.library_name||catalogData.libraries.find(l=>l.id===job.payload.library_id)?.name||catalogData.sources.find(s=>s.id===job.payload.source_id)?.root_path||('媒体项 #'+(job.payload.item_id||job.id));}
 function scrapeErrorText(code){return scrapeErrors[code]||('错误代码：'+code);}
 function scrapeJobActions(job,compact=false){
     const actions=element('div','scrape-row-actions');

@@ -65,7 +65,7 @@ function renderCatalogMedia(counters) {
     byId('media-count').textContent = '本页 ' + media.length + ' 个文件';
     byId('media-list').replaceChildren(...media.map(item => {
         const tile = element('article','media-tile');tile.append(icon('media'),element('h3','',item.matched_title || item.title));
-        if (/^\/[a-zA-Z0-9_.-]+$/.test(item.poster_path || '')) { const poster = element('img','catalog-poster');poster.src = 'https://image.tmdb.org/t/p/w342' + item.poster_path;poster.loading = 'lazy';poster.alt = item.matched_title || item.title;tile.prepend(poster); }
+        if (/^\/[a-zA-Z0-9_.-]+$/.test(item.poster_path || '')) { const poster = element('img','catalog-poster');poster.src = '/api/v1/images/tmdb/w342' + item.poster_path;poster.loading = 'lazy';poster.alt = item.matched_title || item.title;tile.prepend(poster); }
         if (item.matched_title) tile.append(element('p','muted',item.title));
         for(const location of item.locations||[])tile.append(element('p','media-location',location.source_name+' / '+(location.directory||'根目录')));
         tile.append(element('p','',formatBytes(item.size_bytes)),element('span','badge ' + (item.metadata_state === 'matched' ? 'success' : ''),metadataStatuses[item.metadata_state]));
@@ -212,7 +212,7 @@ async function showSTRMFiles(item,offset=0,directory=''){
     }catch(error){if(identity===currentUser){if(error.status===401)showLogin(error.message);else notify(error.message);}}
 }
 for (const id of ['media-state']) byId(id).addEventListener('change',() => { offsets.media = 0;loadPage(); });
-byId('media-library').addEventListener('change',()=>{const library=Number(byId('media-library').value),sources=catalogData.sources.filter(s=>s.enabled&&s.library_id===library);catalogFolder={source:sources.length===1?sources[0].id:0,directory:''};catalogFolderData=null;offsets.media=0;loadPage();});
+byId('media-library').addEventListener('change',()=>{mediaSelectedWork=null;mediaSeason='';mediaFolderOffset=0;const library=Number(byId('media-library').value),sources=catalogData.sources.filter(s=>s.enabled&&s.library_id===library);catalogFolder={source:sources.length===1?sources[0].id:0,directory:''};catalogFolderData=null;offsets.media=0;loadPage();});
 for (const id of ['catalog-job-status','catalog-job-kind']) byId(id).addEventListener('change',() => { catalogOffset = 0;loadPage(); });
 for (const direction of ['prev','next']) {
     byId('catalog-job-' + direction).addEventListener('click',() => { const size=scrapeView.jobLimit;catalogOffset = Math.max(0,catalogOffset + (direction === 'prev' ? -size : size));loadPage(); });
