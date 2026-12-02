@@ -3,7 +3,7 @@
 Go / PostgreSQL / Redis 媒体服务与管理后台。目标仓库：
 [qwer8856/Panelio-Go](https://github.com/qwer8856/Panelio-Go)。
 
-**当前打包版本为 `gongjuren8856/panelio-go:1.0.5`，数据库 schema 为 21**，发布时同步更新 `latest`。
+**当前打包版本为 `gongjuren8856/panelio-go:1.0.6`，数据库 schema 为 21**，发布时同步更新 `latest`。
 首次安装推荐使用下方的 1Panel 镜像编排，无需在服务器编译源码。
 已支持本地多媒体库、全量/增量扫描、TMDB / TVDB / 本地 NFO
 匹配与豆瓣兼容接口、STRM、Google Drive 浏览与分块下载、MP 整理文件经内置服务上传到 Drive、Telegram Bot/Webhook 和持久通知。
@@ -155,7 +155,7 @@ unset panelio_admin_password
 端口默认映射为`127.0.0.1:8097:8097`与`127.0.0.1:6097:6097`，供宿主机反代使用。
 如需改宿主机端口，设置`.env`中的`PANELIO_MEDIA_WEB_HOST_PORT`和`PANELIO_MEDIA_PLAYBACK_HOST_PORT`；
 若当前1Panel未将`/opt/panel-go/.env`用于Compose变量插值，可在编排变量中设置，或直接编辑`ports`值。
-该文件直接拉取 `gongjuren8856/panelio-go:1.0.5`，迁移服务和面板共用镜像。
+该文件直接拉取 `gongjuren8856/panelio-go:1.0.6`，迁移服务和面板共用镜像。
 PostgreSQL 与 Redis 使用官方镜像；`migrate` 成功退出后有 3 个长期运行容器。
 
 先通过 SSH 准备配置模板和目录；已有 `.env` 时保留原文件和加密密钥：
@@ -226,7 +226,7 @@ Emby路径大小写兼容，支持`/System/Info/Public`与`/emby/system/info/pub
 `VERSION` 记录当前打包版本，数字版本只对应一次打包，后续新包不覆盖旧标签；上传失败时可以重试推送同一包。
 构建镜像时使用 `--build-arg APP_VERSION=<VERSION 中的版本>`，并同步更新部署编排及 `latest`。
 
-Compose 默认固定 `gongjuren8856/panelio-go:1.0.5`。使用滚动版本时，将文件中两处应用镜像
+Compose 默认固定 `gongjuren8856/panelio-go:1.0.6`。使用滚动版本时，将文件中两处应用镜像
 一起改为 `gongjuren8856/panelio-go:latest`。正式更新前备份 PostgreSQL、`.env` 和媒体文件：
 
 ```bash
