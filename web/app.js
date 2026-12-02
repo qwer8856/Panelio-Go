@@ -233,6 +233,7 @@ function setPage() {
     const [requested, query = ''] = location.hash.slice(1).split('?');
     const route = new URLSearchParams(query);
     page = Object.hasOwn(pages, requested) ? requested : 'overview';
+    if(previousPage==='nodes'&&page!=='nodes'&&typeof clearNodesWorkbench==='function')clearNodesWorkbench();
     syncSettingsPanels();
     if((previousPage==='access'&&page!=='access')||(previousPage==='settings'&&page!=='settings'))leaveStorageAccess();
     if(previousPage==='settings'&&page!=='settings')clearSettingsDrafts();

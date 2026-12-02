@@ -128,6 +128,7 @@ function prepareWorkspacePage(previous,route){
     if(typeof refreshWorkspaceLayouts==='function')refreshWorkspaceLayouts();
 }
 function clearWorkspaceUI(){
+    if(typeof clearNodesWorkbench==='function')clearNodesWorkbench();
     clearMediaWorkspaces();
     clearPlaybackReports();
     closeSourcePicker();
@@ -349,49 +350,9 @@ byId('user-edit-form').addEventListener('submit',async event=>{
 byId('user-edit-dialog').addEventListener('close',()=>{const input=byId('user-edit-form').elements.password;if(input)input.value='';});
 
 let nodeRole='all', nodeSetting='network';
-function renderWorkspaceNodes(data){
-    entriesData=data;const query=byId('node-search').value.toLowerCase();
-    const visible=item=>[item.name,item.key,item.line_key,item.base_url].some(value=>String(value||'').toLowerCase().includes(query));
-    const active=dashboardData.nodes.filter(node=>node.online),historical=dashboardData.nodes.filter(node=>!node.online);
-    const builtins=byId('node-list');builtins.replaceChildren(...active.filter(visible).map(node=>workspaceNodeCard(node,data)));
-    if(!builtins.children.length)builtins.append(element('p','workspace-empty',query?'没有匹配的内置节点':'当前没有在线节点'));
-    byId('node-builtin-count').textContent=active.length+' 个在线';
-    byId('node-history').hidden=!historical.length;byId('node-history-list').replaceChildren(...historical.map(node=>workspaceNodeCard(node,data)));
-    const entries=byId('entry-list');entries.replaceChildren(...data.entries.filter(visible).map(workspaceEntryCard));
-    if(!entries.children.length)entries.append(element('p','workspace-empty',query?'没有匹配的手动地址':'尚未添加手动反代地址'));
-    byId('entry-count').textContent=data.entries.length;byId('entry-add').disabled=!data.encryption_available;
-    byId('entry-add').title=data.encryption_available?'新增反代地址':'请先在容器环境配置传输加密密钥';
-    byId('node-live').replaceChildren(...liveRows());
-    applyNodeView();
-    const cards=[['在线节点',active.length,active.length+' 个内置媒体服务 · '+data.entries.filter(entry=>entry.enabled).length+' 个启用手动入口','node'],['节点角色','媒体 / 接入','手动反代 '+data.entries.length+' 个 · 当前服务 '+data.builtin_line,'route'],['版本 / 健康','Go 开发版',data.entries.filter(entry=>entry.health==='healthy').length+' 个手动地址检测正常','shield']];
-    if(page!=='settings')byId('summary').replaceChildren(...cards.map(summaryCard));
-    if(focusLive){focusLive=false;byId('node-live').closest('.live-card').scrollIntoView({block:'start'});}
-    if(nodeTab==='playback')renderNodeSetting();
-}
-function workspaceNodeCard(node,data){
-    const card=element('article','workspace-node-card'),heading=element('div','node-card-title');
-    heading.append(icon('disk'),element('h3','',node.key===data.current_node_key?data.node_profile.data.name:node.name),element('span','badge '+(node.online?'success':'danger'),node.online?'在线':'离线'));
-    const details=element('dl','node-details');for(const [label,value]of [['节点 ID',node.key],['接入线路',node.line_key],['最近心跳',dateText(node.last_seen_at)],['本周期发送',formatBytes(node.sent_bytes)],['媒体请求',String(node.requests)]])details.append(element('dt','',label),element('dd','',value));
-    card.append(heading,element('p','muted','内置媒体服务 · 随本实例部署'),details);
-    if(node.key===data.current_node_key){const actions=element('div','node-card-actions');actions.append(workspaceButton('编辑节点','edit',openBuiltinNodeEditor,'button small'),workspaceButton('访问规则','shield',()=>{location.hash='control';},'button small'));card.append(actions);}
-    return card;
-}
-function workspaceEntryCard(entry){
-    const card=element('article','workspace-node-card'),heading=element('div','node-card-title');heading.append(icon('node'),element('h3','',entry.name),element('span','badge '+(entry.health==='healthy'?'success':entry.health==='unreachable'?'danger':''),({healthy:'检测正常',unknown:'未检测',unreachable:'不可达'})[entry.health]));
-    const enabled=element('input','workspace-switch');enabled.type='checkbox';enabled.setAttribute('role','switch');enabled.setAttribute('aria-label','启用 '+entry.name);enabled.checked=entry.enabled;enabled.addEventListener('change',()=>{enabled.checked=entry.enabled;confirmAction(entry.enabled?'停用接入地址':'启用接入地址',entry.enabled?'停用后该入口的新请求将被拒绝。':'启用后按已部署的反代配置接收请求。',async()=>{await request('/api/v1/admin/entries/'+entry.id,workspaceJSON('PUT',entryPayload(entry,{enabled:!entry.enabled})));});});heading.append(enabled);
-    const details=element('dl','node-details');for(const [label,value]of [['用途',entry.purpose==='entry'?'接入入口':'播放出口（待接入）'],['分发地址',entry.base_url],['线路标识',entry.line_key],['健康检查',entry.base_url+'/health'],['最近检测',dateText(entry.last_checked_at)],['最近成功',dateText(entry.last_success_at)],['状态',entry.enabled?'启用':'停用']])details.append(element('dt','',label),element('dd','',value));
-    const actions=element('div','node-card-actions');actions.append(workspaceButton('编辑','edit',()=>openEntryEditor(entry),'button small'),workspaceButton('检测','signal',event=>checkEntry(entry,event.currentTarget),'button small'));
-    if(entry.purpose==='entry')actions.append(workspaceButton('反代配置','file',()=>openEntryProxy(entry),'button small'));actions.append(workspaceButton('移除','close',()=>confirmAction('移除反代地址','移除 '+entry.name+' 后该线路令牌失效，历史访问记录会保留。',async()=>{await request('/api/v1/admin/entries/'+entry.id,workspaceJSON('DELETE',{revision:entry.revision}));}),'button small danger-button'));
-    card.append(heading,details);if(entry.note)card.append(element('p','muted',entry.note));card.append(actions);return card;
-}
+function renderWorkspaceNodes(data){return renderNodesWorkbench(data);}
 function entryPayload(entry,changes={}){const url=new URL(entry.base_url);return {revision:entry.revision,name:entry.name,scheme:url.protocol.slice(0,-1),host:url.hostname,port:url.port,path:url.pathname==='/'?'':url.pathname,purpose:entry.purpose,note:entry.note,enabled:entry.enabled,...changes};}
-function applyNodeView(){
-    byId('node-list').classList.toggle('node-list-mode',nodeView==='list');byId('entry-list').classList.toggle('node-list-mode',nodeView==='list');
-    byId('node-card-view').setAttribute('aria-pressed',String(nodeView==='cards'));byId('node-list-view').setAttribute('aria-pressed',String(nodeView==='list'));
-    byId('node-role-filter').querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.nodeRole===nodeRole)));
-    byId('node-list').closest('.node-group').hidden=nodeRole==='entry';byId('entry-list').closest('.node-group').hidden=nodeRole==='builtin';
-    byId('nodes-workspace').hidden=nodeTab!=='nodes';byId('node-playback-workspace').hidden=nodeTab!=='playback';byId('nodes-tab').setAttribute('aria-selected',String(nodeTab==='nodes'));byId('node-playback-tab').setAttribute('aria-selected',String(nodeTab==='playback'));
-}
+function applyNodeView(){if(entriesData)renderNodesWorkbench(entriesData);}
 function openBuiltinNodeEditor(){const data=entriesData;openCatalogForm('编辑内置服务',[{key:'name',label:'服务名称',value:data.node_profile.data.name,required:true,maxLength:128}],async values=>{await request('/api/v1/admin/settings/nodes',workspaceJSON('PUT',{revision:data.node_profile.revision,data:{name:values.get('name')}}));},'当前服务器的内置服务实例共用此名称；线路标识与监听地址由部署配置决定。');}
 function openEntryEditor(entry){
     if(entrySaving)return;editingEntry=entry;const fields=byId('entry-edit-fields');fields.replaceChildren();byId('entry-edit-error').textContent='';byId('entry-edit-title').textContent=entry?'编辑手动反代地址':'新增手动反代地址';byId('entry-edit-save').textContent=entry?'保存修改':'创建地址';
@@ -420,13 +381,7 @@ byId('node-role-filter').querySelectorAll('button').forEach(button=>button.addEv
 byId('node-card-view').addEventListener('click',()=>{nodeView='cards';applyNodeView();});byId('node-list-view').addEventListener('click',()=>{nodeView='list';applyNodeView();});
 byId('nodes-tab').addEventListener('click',()=>{nodeTab='nodes';applyNodeView();});byId('node-playback-tab').addEventListener('click',()=>{nodeTab='playback';applyNodeView();renderNodeSetting();});
 document.querySelectorAll('[data-node-setting]').forEach(button=>button.addEventListener('click',()=>{nodeSetting=button.dataset.nodeSetting;renderNodeSetting();}));
-function renderNodeSetting(){
-    const content=byId('node-setting-content');if(content.dataset.setting===nodeSetting&&content.dataset.context===page)return;content.dataset.setting=nodeSetting;content.dataset.context=page;
-    const sections={network:['CDN 优选','Google 下载域名按 DNS 候选检测 TLS 连通性，选用结果仅缓存在当前节点。连接继续校验原域名证书。','#access'],policy:['访问与并发','站点访问策略与用户独立并发、线路授权共同决定新播放请求是否放行。','#control'],storage:['文件与传输','在文件运维检查挂载范围，下载和上传进度由存储任务管理。','#files']};
-    const [title,text,url]=sections[nodeSetting];byId('node-setting-heading').textContent=title;const link=element('a','button primary','打开配置');link.href=url;link.dataset.nodeConfigLink='1';byId('node-setting-content').replaceChildren(element('p','muted',text),link);
-    document.querySelectorAll('[data-node-setting]').forEach(button=>button.classList.toggle('active',button.dataset.nodeSetting===nodeSetting));
-    if(nodeSetting==='network')renderGoogleNetworkForm();
-}
+function renderNodeSetting(){return renderNodesFeature();}
 function renderGoogleNetworkForm(){
     const content=byId('node-setting-content');content.querySelector('[data-node-config-link]')?.remove();
     const form=element('form','google-network-form'),host=workspaceField(form,'host','下载域名','drive.usercontent.google.com');host.required=true;host.maxLength=253;host.autocomplete='off';
@@ -435,10 +390,7 @@ function renderGoogleNetworkForm(){
     form.addEventListener('submit',async event=>{event.preventDefault();const identity=currentUser,epoch=workspaceEpoch;probe.disabled=true;try{await request('/api/v1/admin/google/network/probe',workspaceJSON('POST',{host:host.value.trim()}));if(identity===currentUser&&epoch===workspaceEpoch)await readGoogleNetwork();}catch(error){if(identity===currentUser&&epoch===workspaceEpoch)status.replaceChildren(element('p','error-message',error.message));}finally{probe.disabled=false;}});
     readGoogleNetwork();
 }
-async function readGoogleNetwork(){
-    const identity=currentUser,epoch=workspaceEpoch,target=byId('google-network-status');if(!target)return;
-    try{const data=await request('/api/v1/admin/google/network');if(identity!==currentUser||epoch!==workspaceEpoch||!target.isConnected)return;target.replaceChildren(element('p','muted',data.enabled?'当前节点已启用 IP 优选':'当前节点未启用 IP 优选'));for(const host of data.hosts||[]){const row=element('article','detail-data-row');row.append(element('strong','',host.host),element('span','badge',host.selected_ip||host.route),element('span','muted','最近检测 '+dateText(host.checked_at)));for(const candidate of host.candidates||[])row.append(element('span','muted',candidate.ip+' · '+(candidate.success?candidate.tls_connect_ms.toFixed(1)+' ms':'不可达')));target.append(row);}}catch(error){if(identity===currentUser&&epoch===workspaceEpoch&&target.isConnected)target.replaceChildren(element('p','error-message',error.message));}
-}
+async function readGoogleNetwork(){return readNodesGoogleStatus();}
 
 function openWorkspaceJump(){if(!currentUser)return;jumpIndex=0;byId('jump-search').value='';renderWorkspaceJump();byId('jump-dialog').showModal();byId('jump-search').focus();}
 function renderWorkspaceJump(){
