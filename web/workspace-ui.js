@@ -128,6 +128,7 @@ function prepareWorkspacePage(previous,route){
     if(typeof refreshWorkspaceLayouts==='function')refreshWorkspaceLayouts();
 }
 function clearWorkspaceUI(){
+    if(typeof clearAdminShell==='function')clearAdminShell();
     if(typeof clearSidebarParity==='function')clearSidebarParity();
     if(typeof clearNodesWorkbench==='function')clearNodesWorkbench();
     clearMediaWorkspaces();
@@ -404,5 +405,5 @@ function renderWorkspaceJump(){
     jumpIndex=Math.min(jumpIndex,Math.max(0,jumpOptions.length-1));updateJumpSelection(false);byId('jump-count').textContent=jumpOptions.length+' 个结果';
 }
 function updateJumpSelection(scroll=true){jumpOptions.forEach((button,index)=>button.setAttribute('aria-selected',String(index===jumpIndex)));if(jumpOptions[jumpIndex]){byId('jump-search').setAttribute('aria-activedescendant',jumpOptions[jumpIndex].id);if(scroll)jumpOptions[jumpIndex].scrollIntoView({block:'nearest'});}else byId('jump-search').removeAttribute('aria-activedescendant');}
-function activateWorkspaceJump(key){byId('jump-dialog').close();if(page===key)loadPage();else location.hash=key;}
+function activateWorkspaceJump(key){byId('jump-dialog').close();if(page===key)loadPage();else location.hash=adminPageURL(key);}
 byId('jump-dialog').addEventListener('keydown',event=>{if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();if(jumpOptions.length)jumpIndex=(jumpIndex+(event.key==='ArrowDown'?1:-1)+jumpOptions.length)%jumpOptions.length;updateJumpSelection();}else if(event.key==='Enter'&&document.activeElement===byId('jump-search')){event.preventDefault();jumpOptions[jumpIndex]?.click();}});

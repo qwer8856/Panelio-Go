@@ -42,7 +42,7 @@ const pages = {
     users: ['用户管理', '查看用户状态、到期时间、在线会话和最近流量'],
     nodes: ['节点与播放设置', '统一管理内置节点、手动反代入口以及播放线路'],
     security: ['安全审计', '追踪登录结果、来源线路与媒体请求记录'],
-    tasks: ['计划任务调度中心', '集中查看任务状态、定时配置与执行历史'],
+    tasks: ['调度中心', '集中查看任务状态、定时配置与执行历史'],
     organization:['媒体整理','检查重复版本和已收录范围内的缺集'],
     subtitles:['字幕中心','关联、保存和下载媒体字幕'],
     control:['访问管控','配置并执行客户端、线路、网络和并发限制'],
@@ -55,6 +55,16 @@ const pages = {
     cloudplayback:['网盘 302','网盘直连与用户播放策略'],
     portal:['用户门户','个人账号与播放服务入口']
 };
+// Public routes follow the workbench navigation. Older bookmarks remain valid.
+const adminPageRoutes = {
+    overview:'/dashboard',reports:'/reports',media:'/libraries',organization:'/media-organizer',
+    subtitles:'/subtitles',subscriptions:'/subscriptions',shares:'/share-save',nodes:'/nodes',
+    access:'/storage/sources',storage:'/storage/tasks',scraping:'/tasks/scrape',files:'/storage/mounts',
+    users:'/users',cloudplayback:'/settings/cloud-playback',control:'/client-allow',security:'/security',
+    tasks:'/tasks',logs:'/system/logs',settings:'/system',portal:'/portal',drive:'/storage/browser',
+    strm:'/strm',integrations:'/integrations',telegram:'/telegram'
+};
+function adminPageURL(key, query='') { return '#'+(adminPageRoutes[key]||adminPageRoutes.overview)+(query?'?'+query:''); }
 const pageSize = 30;
 let currentUser = null;
 let page = 'overview';
@@ -232,7 +242,8 @@ function setPage() {
     const previousPage = page;
     const [requested, query = ''] = location.hash.slice(1).split('?');
     const route = new URLSearchParams(query);
-    page = Object.hasOwn(pages, requested) ? requested : 'overview';
+    page = Object.keys(adminPageRoutes).find(key=>adminPageRoutes[key]===requested) ||
+        (Object.hasOwn(pages, requested) ? requested : 'overview');
     if(previousPage==='nodes'&&page!=='nodes'&&typeof clearNodesWorkbench==='function')clearNodesWorkbench();
     syncSettingsPanels();
     if((previousPage==='access'&&page!=='access')||(previousPage==='settings'&&page!=='settings'))leaveStorageAccess();
@@ -278,6 +289,7 @@ function setPage() {
     if (page === 'tasks' && /^\d+$/.test(route.get('task') || '')) selectedTaskId = Number(route.get('task'));
     if(page==='storage') {byId('storage-kind').value=['organized_upload','drive_download','qb_upload'].includes(route.get('kind'))?route.get('kind'):'';storageOffset=0;}
     prepareWorkspacePage(previousPage,route);
+    if(typeof prepareAdminShell==='function')prepareAdminShell(previousPage,route);
     if(page==='drive')prepareDriveBrowser(route);
     taskFailureHistory = page === 'tasks' && route.get('status') === 'failed';
     setMenu(false);
@@ -436,6 +448,7 @@ async function loadPage() {
             renderTasks();
         }
         if(typeof renderSidebarParity==='function')renderSidebarParity();
+        if(typeof renderAdminShell==='function')renderAdminShell();
         notify('');
     } catch (error) {
         if (error.name === 'AbortError' || version !== loadingVersion) return;
@@ -446,7 +459,8 @@ async function loadPage() {
             byId('refresh').disabled = false;
             byId('refresh').classList.remove('is-loading');
             byId('content').setAttribute('aria-busy', 'false');
-            if (currentUser && !document.hidden && (page!=='scraping'||scrapeView.auto>0)) polling = setTimeout(loadPage, page==='scraping'?scrapeView.auto*1000:['tasks','storage'].includes(page) || summary?.pending_scans || summary?.live_streams ? 3000 : 30000);
+            if (currentUser && !document.hidden && (page!=='scraping'||scrapeView.auto>0) &&
+                (page!=='logs'||typeof adminShellState==='undefined'||!adminShellState.logPaused)) polling = setTimeout(loadPage, page==='scraping'?scrapeView.auto*1000:['tasks','storage'].includes(page) || summary?.pending_scans || summary?.live_streams ? 3000 : 30000);
         }
     }
 }

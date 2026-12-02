@@ -131,6 +131,11 @@ function svgNode(name, attributes = {}, text) {
 function renderTrend(target, metric) {
     const points = dashboardData.trend;
     const values = points.map(point => point[metric]);
+    document.querySelectorAll('[data-metric]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.metric === chartMetric)));
+    if (!values.some(value=>value>0)) {
+        byId(target).replaceChildren(element('p','empty','当前时段暂无媒体请求'));
+        return;
+    }
     const maximum = metric === 'bytes' ? Math.max(4,...values) : Math.max(4,Math.ceil(Math.max(0,...values)/4)*4);
     const svg = svgNode('svg',{viewBox:'0 0 900 260',role:'img','aria-label':rangeLabel() + ({requests:'播放请求',bytes:'发送流量',users:'活跃用户'})[metric] + '趋势'});
     for (let index=0; index<5; index++) {
